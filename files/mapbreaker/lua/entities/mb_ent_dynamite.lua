@@ -2,7 +2,7 @@ AddCSLuaFile()
 ENT.Type = "anim"
 ENT.Base = "mb_ent_charge"
 ENT.PrintName = "Dynamite"
-ENT.Category = "Map Breaker"
+ENT.Category = "Procedural Damage"
 ENT.Spawnable = true
 ENT.Model = "models/dynamite/dynamite.mdl"
 ENT.Reach, ENT.Damage = 115, 160

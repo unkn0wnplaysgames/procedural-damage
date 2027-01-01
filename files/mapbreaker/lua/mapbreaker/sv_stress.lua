@@ -360,7 +360,7 @@ local function goOn(now)
 					g.co = g.co or coroutine.create(function() letFall(g.plan) end)
 					stop = SysTime() + 0.002
 					local ok, err = coroutine.resume(g.co)
-					if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+					if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 					if not ok or coroutine.status(g.co) == "dead" then table.remove(going, k) end
 				end
 			else
@@ -399,7 +399,7 @@ hook.Add("Tick", "mb_stress", function()
 		end
 		stop = SysTime() + 0.002
 		local ok, err = coroutine.resume(job.co)
-		if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+		if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 		if not ok or coroutine.status(job.co) == "dead" then job = nil end
 		return
 	end

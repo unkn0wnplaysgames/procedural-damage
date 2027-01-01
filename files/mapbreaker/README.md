@@ -1,5 +1,5 @@
-# Map Breaker
-Real, walk-through destruction for any Source map in Garry's Mod. Weapons are under **Weapons > Map Breaker**, settings under **Utilities > Map Breaker**.
+# Procedural Damage
+Real, walk-through destruction for any Source map in Garry's Mod. Weapons are under **Weapons > Procedural Damage**, settings under **Utilities > Procedural Damage**.
 Console: `mb_repair_all` mends the map, `mb_hurt_npcs 1` lets the tools and explosives hurt NPCs, ragdolls and turrets.
 
 ## What the DLL does

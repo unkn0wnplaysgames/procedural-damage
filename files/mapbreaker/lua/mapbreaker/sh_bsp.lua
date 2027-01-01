@@ -463,11 +463,11 @@ function MB.Load()
 		if not ok then
 			hook.Remove(CLIENT and "PreRender" or "Tick", "mb_load")
 			MB.Failed = err
-			ErrorNoHalt("[Map Breaker] couldn't read this map: " .. tostring(err) .. "\n" .. debug.traceback(co) .. "\n")
+			ErrorNoHalt("[Procedural Damage] couldn't read this map: " .. tostring(err) .. "\n" .. debug.traceback(co) .. "\n")
 		elseif coroutine.status(co) == "dead" then
 			hook.Remove(CLIENT and "PreRender" or "Tick", "mb_load")
 			MB.World = W
-			print(("[Map Breaker] %s: %d solid pieces ready (%.1f s of work over %.1f s)"):format(game.GetMap(), #W.brushes, used, SysTime() - t0))
+			print(("[Procedural Damage] %s: %d solid pieces ready (%.1f s of work over %.1f s)"):format(game.GetMap(), #W.brushes, used, SysTime() - t0))
 			MB.Start(W)
 		end
 	end)

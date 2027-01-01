@@ -2,7 +2,7 @@ AddCSLuaFile()
 -- Base of everything here that goes bang.
 ENT.Type = "anim"
 ENT.PrintName = "Charge"
-ENT.Category = "Map Breaker"
+ENT.Category = "Procedural Damage"
 ENT.Spawnable = false
 ENT.Model = "models/weapons/w_c4_planted.mdl"
 ENT.Reach, ENT.Damage, ENT.Kind = 130, 220, "blast"

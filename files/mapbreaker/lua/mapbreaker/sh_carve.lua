@@ -167,7 +167,7 @@ function MB.CutStep(budget) -- true once it is finished
 	stopAt = SysTime() + budget
 	local ok, err = coroutine.resume(w.co)
 	stopAt = math.huge
-	if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+	if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 	if ok and coroutine.status(w.co) ~= "dead" then return false end
 	work = nil
 	local o = w.out or {}
@@ -608,7 +608,7 @@ hook.Add(SERVER and "Tick" or "Think", "mb_parts", function()
 	stopAt = SysTime() + 0.001
 	local ok, err = coroutine.resume(now)
 	stopAt = math.huge
-	if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+	if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 	if not ok or coroutine.status(now) == "dead" then now = nil end
 end)
 

@@ -222,7 +222,7 @@ hook.Add("Think", "mb_looks", function()
 		end)
 	end
 	local ok, err = MB.ChunkStep(look, 0.0025 * math.max(MB.Ease(), 0.5))
-	if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+	if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 	if not ok or coroutine.status(look) == "dead" then look = nil end
 end)
 function ENT:Look(parts)

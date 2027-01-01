@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Dynamite"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.Slot = 4
 SWEP.Instructions = "Left click: throw a lit stick. Right click: set a bundle of three on a surface, with a longer fuse."

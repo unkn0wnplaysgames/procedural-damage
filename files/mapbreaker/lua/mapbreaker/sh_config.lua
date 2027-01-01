@@ -12,7 +12,7 @@ MB.cvBlasts = CreateConVar("mb_explosions", "1", flags, "Every explosion breaks 
 MB.cvCollapse = CreateConVar("mb_collapse", "1", flags, "Pieces of map that nothing holds up fall and become physics objects", 0, 1)
 MB.cvStress = CreateConVar("mb_stress", "1", flags, "Structures that lose their hold crack, groan and give way", 0, 1)
 MB.cvCarve = CreateConVar("mb_props", "1", flags, "Props get holes and break apart too", 0, 1)
-MB.cvNPC = CreateConVar("mb_hurt_npcs", "0", flags, "Map Breaker explosives and tools also hurt NPCs, ragdolls and turrets", 0, 1)
+MB.cvNPC = CreateConVar("mb_hurt_npcs", "0", flags, "Procedural Damage explosives and tools also hurt NPCs, ragdolls and turrets", 0, 1)
 MB.cvChunks = CreateConVar("mb_maxchunks", "150", flags, "Most cut-off pieces of map lying around as physics objects", 0, 300)
 MB.cvMax = CreateConVar("mb_maxcuts", "2500", flags, "Most holes a map can have at once", 50, 6000)
 

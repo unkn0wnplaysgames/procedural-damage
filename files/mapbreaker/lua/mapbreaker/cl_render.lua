@@ -973,7 +973,7 @@ function MB.BuildStep(budget)
 	working, stopAt = true, SysTime() + min(budget * (1 + jobAge / 60), max(budget, 0.0055))
 	local ok, err = coroutine.resume(job)
 	working = false
-	if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+	if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 	if ok and coroutine.status(job) ~= "dead" then return end
 	local list, done, W = jobUnits, jobDone, MB.World
 	job, jobUnits, jobDone = nil, nil, nil
@@ -1140,7 +1140,7 @@ hook.Add("RenderScene", "mb_sky", function(eye, ang, fov)
 		drawhud = false, drawviewmodel = false, drawmonitors = false, dopostprocess = false, bloomtone = false })
 	peek = false
 	if all then MB.Pic.SeeAll(true) end
-	if not ok then ErrorNoHalt("[Map Breaker] sky: " .. tostring(err) .. "\n") hook.Remove("RenderScene", "mb_sky") end
+	if not ok then ErrorNoHalt("[Procedural Damage] sky: " .. tostring(err) .. "\n") hook.Remove("RenderScene", "mb_sky") end
 end)
 
 local skyMats, skyName

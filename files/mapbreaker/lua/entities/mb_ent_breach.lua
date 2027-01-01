@@ -2,7 +2,7 @@ AddCSLuaFile()
 ENT.Type = "anim"
 ENT.Base = "mb_ent_charge"
 ENT.PrintName = "Breaching Charge"
-ENT.Category = "Map Breaker"
+ENT.Category = "Procedural Damage"
 ENT.Spawnable = false
 ENT.Model = "models/weapons/w_slam.mdl"
 ENT.Reach, ENT.Damage = 60, 120

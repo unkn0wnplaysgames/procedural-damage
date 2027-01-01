@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Pickaxe"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.Instructions = "Pointed, deep holes in rock, brick and concrete. Slow on metal."
 SWEP.Kind = "pick"

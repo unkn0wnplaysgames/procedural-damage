@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Shovel"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.SlotPos = 6
 SWEP.Instructions = "Big, quick scoops of earth. Can't do anything to walls."

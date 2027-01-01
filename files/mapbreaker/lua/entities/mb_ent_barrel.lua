@@ -2,7 +2,7 @@ AddCSLuaFile()
 ENT.Type = "anim"
 ENT.Base = "mb_ent_charge"
 ENT.PrintName = "Blast Barrel (huge)"
-ENT.Category = "Map Breaker"
+ENT.Category = "Procedural Damage"
 ENT.Spawnable = true
 ENT.AdminOnly = true
 ENT.Model = "models/props_phx/oildrum001_explosive.mdl"

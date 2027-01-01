@@ -142,7 +142,7 @@ hook.Add("Think", "mb_cracks", function()
 		end
 		if job then
 			local ok, err = coroutine.resume(job)
-			if not ok then ErrorNoHalt("[Map Breaker] " .. tostring(err) .. "\n") end
+			if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end
 			if not ok or coroutine.status(job) == "dead" then job = nil end
 		end
 	end

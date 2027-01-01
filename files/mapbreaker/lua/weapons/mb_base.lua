@@ -1,9 +1,9 @@
 AddCSLuaFile()
--- Shared by all Map Breaker tools: draws a real model in your hands, and swings or grinds it at things.
-SWEP.PrintName = "Map Breaker tool"
-SWEP.Category = "Map Breaker"
+-- Shared by all Procedural Damage tools: draws a real model in your hands, and swings or grinds it at things.
+SWEP.PrintName = "Procedural Damage tool"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = false
-SWEP.Author = "Map Breaker"
+SWEP.Author = "Procedural Damage"
 SWEP.UseHands = true
 SWEP.ViewModel = "models/weapons/c_crowbar.mdl"
 SWEP.WorldModel = "models/weapons/w_crowbar.mdl"

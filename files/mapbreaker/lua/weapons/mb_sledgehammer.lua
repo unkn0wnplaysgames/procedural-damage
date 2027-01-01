@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Sledgehammer"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.SlotPos = 7
 SWEP.Instructions = "Slow and heavy: knocks wide holes in walls, dents metal, snaps bars, takes doors off."

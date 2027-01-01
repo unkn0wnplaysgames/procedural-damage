@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_c4"
 SWEP.PrintName = "Breaching Charge"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.Slot = 4
 SWEP.SlotPos = 7

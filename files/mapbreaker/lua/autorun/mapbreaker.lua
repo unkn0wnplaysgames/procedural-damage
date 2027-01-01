@@ -1,4 +1,4 @@
--- Map Breaker: real, walk-through destruction of any Source map.
+-- Procedural Damage: real, walk-through destruction of any Source map.
 MB = MB or {}
 
 local shared = { "sh_config", "sh_native", "sh_csg", "sh_bsp", "sh_carve", "sh_inner", "sh_trace", "sh_bodies", "sh_move", "sh_bullets", "sh_props", "sh_panes", "sh_flash", "sh_clock" }

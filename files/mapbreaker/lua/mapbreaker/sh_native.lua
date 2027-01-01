@@ -2,12 +2,12 @@
      With it the map in the engine's memory is cut for real: walls stop being solid and stop being drawn. Without it, or
      when anything about the game or the map isn't exactly as expected, everything works the way it did before.
      It only works in games this computer hosts itself. ]]
-MB.cvDll = CreateConVar("mb_dll", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED), "Use the Map Breaker DLL if it is installed (takes effect on the next map)", 0, 1)
+MB.cvDll = CreateConVar("mb_dll", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED), "Use the Procedural Damage DLL if it is installed (takes effect on the next map)", 0, 1)
 
 -- Says in the console and in data/mapbreaker_dll_*.txt how the DLL is doing, so that there is something to look at afterwards.
 local noted = 0
 function MB.Note(what)
-	print("[Map Breaker] DLL, " .. what)
+	print("[Procedural Damage] DLL, " .. what)
 	noted = noted + 1
 	if noted > 50 then return end
 	local name = "mapbreaker_dll_" .. (SERVER and "server" or "client") .. ".txt"
@@ -107,6 +107,6 @@ hook.Add("ShutDown", "mb_native", function() if N then N.Close() end real = fals
 
 concommand.Add("mb_dll_status", function(ply)
 	if IsValid(ply) and not ply:IsAdmin() then return end
-	print("[Map Breaker] DLL, collision: " .. MB.DllWhy)
+	print("[Procedural Damage] DLL, collision: " .. MB.DllWhy)
 	if real then print(("  %d pieces standing in, %d of 65535 list places used, %d sides"):format(MB.NativeModule().Stats())) end
 end)

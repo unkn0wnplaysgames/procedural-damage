@@ -2,7 +2,7 @@ AddCSLuaFile()
 --[[ The engine never sends players a thing that lies wholly in what it takes for solid ground, so props in a dug-out hole
      would vanish. This is always sent, and whatever it is fixed to is sent along with it. It can't be seen or touched. ]]
 ENT.Type = "anim"
-ENT.PrintName = "Map Breaker beacon"
+ENT.PrintName = "Procedural Damage beacon"
 ENT.Spawnable = false
 ENT.DisableDuplicator = true
 ENT.DoNotDuplicate = true

@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Jackhammer"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.SlotPos = 8
 SWEP.Instructions = "Hold to grind narrow, deep holes in anything hard. Slowly gets through metal too."

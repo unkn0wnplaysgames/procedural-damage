@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Repair Gun"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.Slot = 5
 SWEP.Instructions = "Left click: mend the holes where you're pointing. Right click (admin): mend the whole map."

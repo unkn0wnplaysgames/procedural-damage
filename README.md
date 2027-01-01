@@ -21,7 +21,7 @@ On the normal 32-bit version the addon still works, but without the DLL, so it i
 3. Right-click the zip > **Extract All**. Don't run it from inside the zip.
 4. Double-click **Install.bat** in the extracted folder.
 5. If it can't find your game, drag your `garrysmod` folder into the window and press Enter.
-6. Start the game. It is called **Map Breaker** in the game: the weapons are under **Weapons > Map Breaker**.
+6. Start the game. The weapons are under **Weapons > Procedural Damage**.
 
 Windows may warn you because the files aren't signed. Only continue if you downloaded them from this page.
 
@@ -52,7 +52,7 @@ If they aren't there, check that you are on x86-64 and that both DLLs are in `ga
 ## Good to know
 
 - The DLL is for single player and games you host yourself.
-- Settings are under **Utilities > Map Breaker**.
+- Settings are under **Utilities > Procedural Damage**.
 - `mb_repair_all` in the console mends the whole map.
 - Very big collapses can still cause a short hitch.
 

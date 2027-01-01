@@ -1,7 +1,7 @@
 AddCSLuaFile()
 SWEP.Base = "mb_base"
 SWEP.PrintName = "Laser Cutter"
-SWEP.Category = "Map Breaker"
+SWEP.Category = "Procedural Damage"
 SWEP.Spawnable = true
 SWEP.SlotPos = 9
 SWEP.Instructions = "Hold the left button and draw: the beam cuts right through whatever you aim at. Close an outline and the piece drops out.\nReload changes the shape: freehand, straight line, box or circle. For those, press at one end, drag, and let go."

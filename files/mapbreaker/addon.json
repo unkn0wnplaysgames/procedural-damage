@@ -1,5 +1,5 @@
 {
-	"title": "Map Breaker - Fully Destructible Maps",
+	"title": "Procedural Damage - Fully Destructible Maps",
 	"type": "effects",
 	"tags": [ "fun", "realism" ],
 	"ignore": [ "*.md", "*.psd", "*.git*" ]

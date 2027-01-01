@@ -11,7 +11,7 @@ local N, Shape
 
 -- For the player's eyes: a DLL that is there but can't do its work must not go unnoticed.
 function MB.Tell(what)
-	timer.Simple(3, function() chat.AddText(Color(255, 170, 60), "[Map Breaker] ", color_white, what) end)
+	timer.Simple(3, function() chat.AddText(Color(255, 170, 60), "[Procedural Damage] ", color_white, what) end)
 end
 
 ---- The surfaces the map was compiled into ----
@@ -335,7 +335,7 @@ cvars.AddChangeCallback("mb_dll_walls", function()
 	else Pic.Stop("switched off (mb_dll_walls 0)") end
 end, "mb")
 hook.Add("ShutDown", "mb_native", function() MB.Look.Stop() MB.Lamp.Stop() if N then N.Close() end Pic.on = false end)
-concommand.Add("mb_dll_picture", function() print("[Map Breaker] DLL, picture: " .. Pic.why, Pic.gone .. " surfaces taken out") end)
+concommand.Add("mb_dll_picture", function() print("[Procedural Damage] DLL, picture: " .. Pic.why, Pic.gone .. " surfaces taken out") end)
 
 ---- Drawing ----
 

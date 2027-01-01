@@ -231,7 +231,7 @@ hook.Add("PreRender", "mb_lamp", function()
 end)
 
 concommand.Add("mb_dll_lightinfo", function()
-	print("[Map Breaker] DLL, light: " .. Lamp.why)
+	print("[Procedural Damage] DLL, light: " .. Lamp.why)
 	if K and opened then
 		local took, rays, new, all, of = K.Stats()
 		print(("last hole: %.2f s on the side, %d rays, %d surfaces changed; %d of %d surfaces have new light"):format(took, rays, new, all, of))
