@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Map Breaker installer
+title Procedural Damage installer
 call "%~dp0find_gmod.cmd"
 if not defined GMOD (
   echo Garry's Mod wasn't found. Drag your "garrysmod" folder in here and press Enter:

@@ -1,4 +1,4 @@
-# Map Breaker
+# Procedural Damage
 
 Break any map in Garry's Mod: blow holes in walls, dig tunnels, cut pieces out and watch damaged buildings come down.
 
@@ -17,11 +17,11 @@ On the normal 32-bit version the addon still works, but without the DLL, so it i
 ## Install (easy way)
 
 1. Close Garry's Mod.
-2. Download `MapBreaker.zip` from the **Releases** section of this page.
+2. Download `ProceduralDamage.zip` from the **Releases** section of this page.
 3. Right-click the zip > **Extract All**. Don't run it from inside the zip.
 4. Double-click **Install.bat** in the extracted folder.
 5. If it can't find your game, drag your `garrysmod` folder into the window and press Enter.
-6. Start the game. The weapons are under **Weapons > Map Breaker**.
+6. Start the game. It is called **Map Breaker** in the game: the weapons are under **Weapons > Map Breaker**.
 
 Windows may warn you because the files aren't signed. Only continue if you downloaded them from this page.
 
