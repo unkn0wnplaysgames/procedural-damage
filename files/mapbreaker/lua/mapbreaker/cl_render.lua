@@ -811,7 +811,7 @@ function MB.ChunkParts(d, quick, paced)
 		local b, p, cat = t[1], t[2], t[3] == "sky" and "dirt" or t[3]
 		-- Laser cuts are straight, so the solid already has the exact shape. Only ragged holes need fine work, and only round their edge.
 		local near = {}
-		if not d.lump and not quick then for _, o in ipairs(b.marks or {}) do if not o.box and Shape.Near(o, p) then near[#near + 1] = o end end end
+		if not d.lump and not quick then for _, o in ipairs(b.marks or {}) do if not o.box and Shape.Near(o, p) then Shape.Surface(o) near[#near + 1] = o end end end
 		for i = 1, #p do
 			local f = p[i]
 			local cut = f.s and f.s.cut

@@ -32,6 +32,8 @@ To find the game folder: Steam > right-click Garry's Mod > **Manage** > **Browse
 1. Copy `files/mapbreaker` into `garrysmod/addons/`.
 2. Copy both files from `files/bin` into `garrysmod/lua/bin/`. Make the `bin` folder if it isn't there.
 
+**Subscribed on the Steam Workshop (Procedural Map Destruction)?** Then you already have the addon. Skip step 1 and don't run `Install.bat`, only do step 2.
+
 It should look like this:
 
 ```

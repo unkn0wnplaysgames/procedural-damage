@@ -302,7 +302,27 @@ local function along(p, x, y, z)
 	end
 	return lo, hi
 end
-local function cutOut(W, b, taken, groups, cut)
+local function beside(a, b, m) -- closer than m to each other
+	if not CSG.Overlap(a, b, m) then return false end
+	for side = 1, 2 do
+		for i = 1, #a do
+			local f = a[i]
+			local nx, ny, nz, d = f[1], f[2], f[3], f[4] + m
+			local out = true
+			for k = 1, #b do
+				local pts = b[k].pts
+				for j = 1, #pts do local q = pts[j] if q[1] * nx + q[2] * ny + q[3] * nz < d then out = false break end end
+				if not out then break end
+			end
+			if out then return false end
+		end
+		a, b = b, a
+	end
+	return true
+end
+-- rid: what the laser took out of b. Only what lies along that can have been parted by it: a wall that an explosion had
+-- already torn in two doesn't come down because of a scratch.
+local function cutOut(W, b, taken, groups, cut, rid)
 	local x, y, z = cut.dx, cut.dy, cut.dz
 	local l0, h0 = along(b.base, x, y, z)
 	local thick, plate = h0 - l0, { [b] = true }
@@ -339,7 +359,11 @@ local function cutOut(W, b, taken, groups, cut)
 				end
 				i = i + 1
 			end
-			all[#all + 1] = g
+			for _, t in ipairs(g) do
+				for _, r in ipairs(rid or {}) do if beside(t[2], r, 1.5) then g.cut = true break end end
+				if g.cut then break end
+			end
+			if g.cut then all[#all + 1] = g end
 		end
 	end
 	while #all > 1 do
@@ -370,7 +394,13 @@ local function cutOut(W, b, taken, groups, cut)
 				if h then -- joined after all
 					if #h > #g then g, h = h, g end
 					for _, u in ipairs(h) do add(g, u[1], u[2]) end
-					for i = 1, #all do if all[i] == h then table.remove(all, i) break end end
+					
+					for i = 1, #all do
+						if all[i] == h then
+							if g.cut then table.remove(all, i) else g.cut = true all[i] = g end
+							break
+						end
+					end
 				else add(g, r, q) end
 			end
 		end
@@ -655,7 +685,7 @@ function MB.ApplyCut(cut)
 	local reach = MB.CutReach(cut) + 4
 	local mn, mx = { cut.x - reach, cut.y - reach, cut.z - reach }, { cut.x + reach, cut.y + reach, cut.z + reach }
 	MB.Cuts[#MB.Cuts + 1] = cut
-	local sets, broken, changed, outs = {}, {}, {}, {}
+	local sets, broken, changed, outs, rid = {}, {}, {}, {}, {}
 	if cut.kind == "snap" then -- only breaks bars and pipes that lie bare
 		local r = cut.r
 		mn, mx = { cut.x - r, cut.y - r, cut.z - r }, { cut.x + r, cut.y + r, cut.z + r }
@@ -733,6 +763,7 @@ function MB.ApplyCut(cut)
 						broken[cat] = broken[cat] or {}
 						table.insert(broken[cat], out)
 						outs[#outs + 1] = { b, out, cat }
+						if cut.kind == "laser" then rid[b] = rid[b] or {} table.insert(rid[b], out) end
 						for _, r in ipairs(left) do
 							-- slivers crumble
 							local a, z = r.mn, r.mx
@@ -740,7 +771,7 @@ function MB.ApplyCut(cut)
 							if thin < 0.6 or CSG.Volume(r) < (cat == "glass" and 6 or #P > 90 and 260 or 30) then
 								b.removed[#b.removed + 1] = r
 								addGone(W, r, b.disp)
-								if cut.kind == "laser" then b.scraps = b.scraps or {} b.scraps[#b.scraps + 1] = r end
+								if cut.kind == "laser" then b.scraps = b.scraps or {} b.scraps[#b.scraps + 1] = r table.insert(rid[b], r) end
 							else nxt[#nxt + 1] = r end
 						end
 					else nxt[#nxt + 1] = P[i] end
@@ -760,12 +791,21 @@ function MB.ApplyCut(cut)
 	local fell -- the room it leaves
 	-- What has been cut loose drops out of the map and becomes an object of its own
 	if wait then
-		W.pending = W.pending or {}
+		W.pending = W.pending or { rid = {} }
+		for b, list in pairs(rid) do
+			local all = W.pending.rid[b] or {}
+			W.pending.rid[b] = all
+			for _, r in ipairs(list) do all[#all + 1] = r end
+		end
 		for _, b in ipairs(hits) do if changed[b] and not W.pending[b] then W.pending[b] = true W.pending[#W.pending + 1] = b end end
 	elseif MB.cvCollapse:GetBool() then
 		local hits = hits
 		if pending then
 			W.pending, cut.ends = nil, true
+			for b, list in pairs(pending.rid) do
+				rid[b] = rid[b] or {}
+				for _, r in ipairs(list) do table.insert(rid[b], r) end
+			end
 			hits = { unpack(hits) }
 			for _, b in ipairs(hits) do pending[b] = nil end
 			for _, b in ipairs(pending) do if pending[b] and b.pieces then hits[#hits + 1] = b changed[b] = true end end
@@ -782,7 +822,7 @@ function MB.ApplyCut(cut)
 			local taken = {}
 			for _, list in ipairs(groups) do for _, t in ipairs(list) do taken[t[2]] = true end end
 			for _, b in ipairs(hits) do
-				if changed[b] and not b.earthly and not b.disp and not b.sky and #b.pieces < 1500 then cutOut(W, b, taken, groups, cut) end
+				if changed[b] and not b.earthly and not b.disp and not b.sky and #b.pieces < 1500 then cutOut(W, b, taken, groups, cut, rid[b]) end
 			end
 			together(W, groups, taken)
 		end
