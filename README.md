@@ -10,9 +10,11 @@ This download has two parts:
 ## You need
 
 - Windows
-- Garry's Mod on the **64-bit** version. In Steam: right-click Garry's Mod > **Properties** > **Betas** > pick **x86-64**, then let it update.
+- The normal version of Garry's Mod, which is 64-bit on Windows since December 2026. In Steam: right-click Garry's Mod > **Properties** > **Betas** must say **None**.
 
-On the normal 32-bit version the addon still works, but without the DLL, so it is slower and looks simpler.
+**Did you pick the x86-64 beta because this page used to say so? Switch back to None.** That beta is now for Linux and Mac, and the DLL doesn't fit it.
+
+In the 32-bit game the addon still works, but without the DLL, so it is slower and looks simpler.
 
 ## Install (easy way)
 
@@ -49,7 +51,7 @@ Load a map, then open these files. They say how the DLL is doing:
 - `garrysmod/data/mapbreaker_dll_server.txt`
 - `garrysmod/data/mapbreaker_dll_client.txt`
 
-If they aren't there, check that you are on x86-64 and that both DLLs are in `garrysmod/lua/bin`.
+If they aren't there, check that Betas says None and that both DLLs are in `garrysmod/lua/bin`.
 
 ## Good to know
 
