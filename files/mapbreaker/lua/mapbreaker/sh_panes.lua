@@ -84,6 +84,8 @@ if SERVER then
 	hook.Add("EntityTakeDamage", "mb_panes", function(e, d)
 		if not e.mbIsPane then return end
 		e.mbToldAt = CurTime()
+		local cv = d:IsBulletDamage() and MB.cvBullets or d:IsDamageType(DMG_CRUSH) and MB.cvProps or d:IsDamageType(DMG_CLUB) and MB.cvTools
+		if cv and not cv:GetBool() then return end
 		local pos, f = d:GetDamagePosition(), d:GetDamageForce()
 		if pos:IsZero() then pos = e:WorldSpaceCenter() end
 		pos = e:NearestPoint(pos)
@@ -92,7 +94,7 @@ if SERVER then
 	end)
 	-- Bullets the engine didn't tell about
 	function MB.PaneBullet(e, pos, dir, dmg)
-		if not MB.IsPane(e) or (e.mbToldAt or -1) > CurTime() - 0.05 then return end
+		if not MB.IsPane(e) or not MB.cvBullets:GetBool() or (e.mbToldAt or -1) > CurTime() - 0.05 then return end
 		MB.PaneHit(e, pos, dir, dmg)
 	end
 	-- Something heavy thrown against it

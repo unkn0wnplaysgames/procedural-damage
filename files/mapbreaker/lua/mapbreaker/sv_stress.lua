@@ -13,9 +13,9 @@ local MOST, FAR = 1200, 700
 local HOLD, HANG = 0.4, 0.5 -- damaged walls are weaker than sound ones, and hanging is worst of all
 
 local dirty, plans, warned, given, tries = {}, {}, {}, {}, {}
-local BLOCK, PART = 400000, 900000 -- a single solid bigger than this never comes down in a collapse, nor more than this at once
+local BLOCK, PART = 800000, 1800000 -- a single solid bigger than this never comes down in a collapse, nor more than this at once
 local felled = {} -- how much came down lately: { when, volume }
-local MUCH = 2500000
+local MUCH = 5000000
 local job, stop
 local going = {} -- collapses under way
 
@@ -103,7 +103,7 @@ function MB.Stress(d)
 					local o = node[u[2]] or add(u[1], u[2])
 					if o.fixed or not o.i or o.i > t.i then
 						local c, e, k, area = contact(t.p, o.p)
-						local s = area * min(strong[t.cat] or 200, strong[o.cat] or 200) * HOLD
+						local s = area * min(strong[t.cat] or 200, strong[o.cat] or 200) * HOLD * (MB.Charred and MB.Charred(c[1], c[2], c[3]) or 1)
 						-- standing on something a wall carries far more than hanging from it
 						join(t, o, s * (k == 3 and (o.z < t.z and 5 or HANG) or 1), s * (k == 3 and (t.z < o.z and 5 or HANG) or 1), c, e, k)
 					end
@@ -248,7 +248,7 @@ local function judge(d)
 				breath()
 			end
 			local wide = sqrt((t.hi[1] - t.lo[1]) ^ 2 + (t.hi[2] - t.lo[2]) ^ 2)
-			if loose < 1500 or gap(t.lo, t.hi) < math.Clamp(wide * 0.4, 70, 220) then falls, t.ratio = false, min(t.ratio, 0.9) end
+			if loose < 1500 or gap(t.lo, t.hi) < math.Clamp(wide * 0.4, 70, 220) * (MB.Charred and MB.Charred(t.x, t.y, t.z) or 1) then falls, t.ratio = false, min(t.ratio, 0.9) end
 		end
 		if falls and not plans[id] then
 			tries[place] = (tries[place] or 0) + 1
@@ -279,7 +279,7 @@ local function standing(plan)
 end
 local function part(plan)
 	local list = {}
-	local most = min(#plan.spots, 4)
+	local most = min(#plan.spots, 2) -- each of these holes means painting the whole wall anew: two of them make the edge ragged enough
 	for i = most, 1, -1 do -- spots come with the strongest first
 		local o = plan.spots[i]
 		local c, e, thin, long = {}, {}, 1, 1
@@ -287,8 +287,8 @@ local function part(plan)
 		long = thin % 3 + 1
 		for k = 1, 3 do if k ~= thin and e[k] > e[long] then long = k end end
 		local through = 6 - thin - long -- from one face of the wall to the other
-		local count = math.Clamp(math.ceil(e[long] / 36), 1, 3)
-		local r = max(e[long] / count / 2 * 1.3, e[thin] / 2 + 2, 4)
+		local count = math.Clamp(math.ceil(e[long] / 60), 1, 2)
+		local r = math.Clamp(e[long] / count / 2 * 1.3, max(e[thin] / 2 + 2, 4), 70)
 		for n = 1, count do
 			local at, dir = { c[1], c[2], c[3] }, { 0, 0, 0 }
 			at[long] = at[long] + ((n - 0.5) / count - 0.5) * e[long]
@@ -348,7 +348,7 @@ local function letFall(plan) -- what is left of the part after the joints crumbl
 		sum = sum + t[4]
 		for k = 1, 4 do list[#list + 1] = t[k] end
 	end
-	if #list > 0 then felled[#felled + 1] = { CurTime(), sum } MB.DropPart(list, plan.last, plan.att) end
+	if #list > 0 then felled[#felled + 1] = { CurTime(), sum } MB.DropPart(list, plan.last, plan.att, plan.burnt) end
 end
 local function goOn(now)
 	for k = #going, 1, -1 do
@@ -367,10 +367,43 @@ local function goOn(now)
 				MB.Cut(cut)
 				given[#given + 1] = now
 				g.i = g.i + 1
-				g.at = now + math.Rand(0.08, 0.26) * (#g.list > 8 and 0.6 or 1)
+				g.at = now + math.Rand(0.1, 0.2)
 			end
 		end
 	end
+end
+
+--[[ A wall (or beam, or floor) that the fire has eaten the strength out of: what is left of it near a place buckles at its foot
+     and comes down. What stood on it then follows by itself. ]]
+local burnt = 0
+function MB.BurnDown(b, pos, att)
+	local W = MB.World
+	if b.glass or b.sky or b.disp or b.earthly then return false end
+	local near = {}
+	for _, p in ipairs(MB.Pieces(b)) do
+		local v = CSG.Volume(p)
+		if v > 300 and v <= BLOCK and not MB.Anchored(b, p) then
+			local x, y, z = CSG.Center(p)
+			near[#near + 1] = { b = b, p = p, x = x, y = y, z = z, v = v, w = v * (heavy[MB.Cat(W, b)] or 1), d = (x - pos.x) ^ 2 + (y - pos.y) ^ 2 + (z - pos.z) ^ 2 }
+		end
+	end
+	table.sort(near, function(p, q) return p.d < q.d end)
+	local list, sum, lo, hi = {}, 0, { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+	for i, t in ipairs(near) do
+		if i > 1 and (t.d > 260 * 260 or sum + t.v > PART * 0.6) then break end
+		sum = sum + t.v
+		list[i] = t
+		for k = 1, 3 do lo[k], hi[k] = min(lo[k], t.p.mn[k]), max(hi[k], t.p.mx[k]) end
+	end
+	if sum < 4000 then return false end
+	local wall = hi[3] - lo[3] > 40
+	if wall then hi[3] = lo[3] + 12 end
+	burnt = burnt + 1
+	local cat, time = MB.Cat(W, b), math.Rand(2.5, 4)
+	plans["fire" .. burnt] = { list = list, spots = { { key = "fire" .. burnt, s = 1, cat = cat, mn = lo, mx = hi } }, at = CurTime() + time, att = att, burnt = true }
+	local along = hi[1] - lo[1] > hi[2] - lo[2] and 1 or 2
+	tell((lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2, math.Clamp(hi[along] - lo[along], 30, 130), along, time, 1, cat)
+	return true
 end
 
 function MB.ClearStress() dirty, plans, warned, given, tries, going, felled, job = {}, {}, {}, {}, {}, {}, {}, nil end

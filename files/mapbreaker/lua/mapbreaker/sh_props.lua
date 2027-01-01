@@ -368,7 +368,7 @@ if SERVER then
 	end
 
 	function MB.PropTool(e, pos, dir, kind, r, depth, att, strength)
-		if not MB.CanCarve(e) then return end
+		if not MB.CanCarve(e) or not MB.cvTools:GetBool() then return end
 		local cat = e.mbProp and e.mbProp.cat or catOf(e)
 		local m = MB.Kinds[kind][cat] or 0
 		MB.Chip(pos, -dir, cat, m < 0.2 and 1 or 4)

@@ -586,7 +586,7 @@ end
 
 -- A part that came loose comes down in a few big slabs. They break up when they hit the ground (MB.Parts).
 local function shards(cut, list, vol, main, broken)
-	local n = main == "metal" and 1 or math.Clamp(math.ceil(vol / (main == "wood" and 60000 or cut.kind == "drop" and 45000 or 24000)), 1, 5)
+	local n = main == "metal" and 1 or math.Clamp(math.ceil(vol / (main == "wood" and 60000 or cut.kind == "drop" and 60000 or 30000)), 1, cut.kind == "drop" and 6 or 4)
 	if cut.kind == "laser" or n < 2 then return { { list = list, vol = vol, cat = main } } end
 	local spots = crack(list, vol, n, MB.Random(cut.seed + 991))
 	local out = {}
@@ -605,7 +605,7 @@ end
 local PART = 100000
 function MB.Breaks(d) return not (d.of or d.lump) and d.vol > 8000 and d.vol < 3e6 and d.cat ~= "metal" and d.cat ~= "glass" and not (d.cut and d.cut.kind == "laser") end
 local function split(d)
-	local n = d.cat == "wood" and math.Clamp(math.Round(d.vol / 11000), 2, 4) or math.Clamp(math.Round(d.vol / 7000), 3, 7)
+	local n = d.cat == "wood" and math.Clamp(math.Round(d.vol / 16000), 2, 3) or math.Clamp(math.Round(d.vol / 14000), 2, 4)
 	local out, m = {}, MB.DropCenter(d)
 	for i, s in ipairs(crack(d.list, d.vol, n, MB.Random(d.cut.seed + 313 + floor(m.x) * 7 + floor(m.y) * 131 + floor(m.z) * 17))) do
 		if s.vol > 150 then out[#out + 1] = { list = s.list, vol = s.vol, cat = mostly(s, d.cat), shard = true, of = d, cut = d.cut, index = d.index + PART * i } end

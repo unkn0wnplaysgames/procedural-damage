@@ -54,16 +54,16 @@ function SWEP:Strike(strength, quiet)
 	if CLIENT then return tr end
 	local e = tr.Entity
 	if IsValid(e) then
-		if MB.IsPane(e) then MB.PaneHit(e, tr.HitPos, dir, 40 * strength * (quiet and 0.1 or 1))
+		if MB.IsPane(e) then if MB.cvTools:GetBool() then MB.PaneHit(e, tr.HitPos, dir, 40 * strength * (quiet and 0.1 or 1)) end
 		elseif not (MB.Living(e) and not MB.cvNPC:GetBool()) then
 			local d = DamageInfo()
 			d:SetDamage(self.Damage * (strength / self.Strength)) d:SetAttacker(o) d:SetInflictor(self)
 			d:SetDamageType(self.DamageType or DMG_CLUB) d:SetDamagePosition(tr.HitPos) d:SetDamageForce(dir * 4000)
-			local carve = MB.CanCarve(e)
+			local carve = MB.cvTools:GetBool() and MB.CanCarve(e)
 			if carve then MB.PropTool(e, tr.HitPos, dir, self.PropKind or self.Kind, self.Radius * 0.6, self.Depth, o, strength) else
 				e:TakeDamageInfo(d)
 				local c = e:GetClass()
-				if c == "prop_door_rotating" or c == "func_door" or c == "func_door_rotating" then -- a few good hits and it's off
+				if not MB.cvTools:GetBool() then elseif c == "prop_door_rotating" or c == "func_door" or c == "func_door_rotating" then -- a few good hits and it's off
 					e.mbKnocks = (e.mbKnocks or 0) + strength * (MB.Kinds[self.Kind].wood or 0)
 					e:EmitSound("physics/wood/wood_panel_impact_hard1.wav", 80)
 					if e.mbKnocks > 4 then MB.BreakDoor(e, tr.HitPos, dir) end

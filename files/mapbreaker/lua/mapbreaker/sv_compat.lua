@@ -160,7 +160,7 @@ local function blowOf(w)
 	return b
 end
 local function swing(p, w, b)
-	if not IsValid(p) or not IsValid(w) or p:GetActiveWeapon() ~= w or not MB.Allowed() then return end
+	if not IsValid(p) or not IsValid(w) or p:GetActiveWeapon() ~= w or not MB.Allowed() or not MB.cvTools:GetBool() then return end
 	local src, dir = p:GetShootPos(), p:GetAimVector()
 	local tr = util.TraceLine({ start = src, endpos = src + dir * 80, filter = p, mask = MASK_SHOT })
 	if tr.HitWorld and not tr.HitSky then MB.ToolHit(b[2], tr.HitPos, tr.HitNormal, dir, b[4], b[5], p, b[3]) end

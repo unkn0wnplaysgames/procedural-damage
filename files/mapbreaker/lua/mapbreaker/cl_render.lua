@@ -233,7 +233,7 @@ local function rough(b, pts, nx, ny, nz, bins, cat, cut)
 	local flip = gx * fx + gy * fy + gz * fz < 0
 	local size = cat == "brick" and 110 or own and max(min(own.r * 3.2, 150), 44) or 128
 	local scale = 1 / size
-	local burnt = own and ((own.kind == "blast" or own.kind == "breach") and 0.3 or own.kind == "torch" and 0.5 or own.kind == "laser" and 0.25) or 0
+	local burnt = own and ((own.kind == "blast" or own.kind == "breach") and 0.3 or own.kind == "burn" and 0.85 or own.kind == "torch" and 0.5 or own.kind == "laser" and 0.25) or 0
 	local base, tint = shades[cat] or 0.9, m.tint
 	local V = {}
 	for i = 1, #pts do

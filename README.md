@@ -57,6 +57,9 @@ If they aren't there, check that Betas says None and that both DLLs are in `garr
 
 - The DLL is for single player and games you host yourself.
 - Settings are under **Utilities > Procedural Damage**.
+- Want only explosions to break things? Press **Only explosions** on the Server page there. Bullets, props, hand tools and fire have their own switches too.
+- Fire spreads and brings buildings down. `mb_fire_out` puts it all out.
+- Nothing breaks? Type `mb_status` in the console: it says why.
 - `mb_repair_all` in the console mends the whole map.
 - Very big collapses can still cause a short hitch.
 

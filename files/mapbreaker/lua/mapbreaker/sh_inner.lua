@@ -119,7 +119,7 @@ function I.Line(b, lay, k, x, y, z)
 end
 
 -- How hard each kind of hole is on the bars in it. Steel gives way at 1.
-local force = { breach = 3, torch = 3, blast = 1.3, smash = 0.7, fail = 1.2, sledge = 0.5, drill = 0.55, heavy = 0.5, pick = 0.35, rifle = 0.3, bullet = 0.15, shot = 0.12, gouge = 0.12 }
+local force = { burn = 0.8, breach = 3, torch = 3, blast = 1.3, smash = 0.7, fail = 1.2, sledge = 0.5, drill = 0.55, heavy = 0.5, pick = 0.35, rifle = 0.3, bullet = 0.15, shot = 0.12, gouge = 0.12 }
 -- Does a laser cut go through this stretch of a bar?
 function I.Lasered(b, line, t0, t1)
 	local P, d = line.p, line.lay.dir

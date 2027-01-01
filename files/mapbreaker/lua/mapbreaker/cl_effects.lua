@@ -118,6 +118,7 @@ local slides = { "ambient/levels/dog_v_strider/dvs_rockslide.wav", "ambient/leve
 local function stuff(cat) return cat == "wood" and "wood" or cat == "metal" and "metal" or "stone" end
 
 -- Something big hits the ground (the server says so), or breaks up there.
+local fell -- the last part of a building that came down
 net.Receive("mb_thud", function()
 	local pos, size, speed, cat, broke = net.ReadVector(), net.ReadUInt(8), net.ReadUInt(10), net.ReadString(), net.ReadBool()
 	local far = pos:Distance(EyePos())
@@ -132,9 +133,20 @@ net.Receive("mb_thud", function()
 	if far < 1800 then util.ScreenShake(pos, math.Clamp(size * k * 0.09, 0.3, 7), 7, 0.35 + size * 0.008, 250 + size * 14) end
 	if far > 3500 then return end
 	cloud(pos, size * (broke and 1.15 or 0.8), cat, math.Clamp(size / 3, 3, 13) * (broke and 1.3 or 0.7), (40 + size * 1.6) * k, broke and 3.6 or 2, broke and 105 or 70)
+	if fell and fell.till > CurTime() and not fell.rolled and far < 4500 and pos:DistToSqr(fell.pos) < (600 + fell.size * 5) ^ 2 then
+		-- the first of a big part to hit the ground pushes the dust out in front of it
+		fell.rolled = true
+		local s = math.Clamp(fell.size * 0.8, 45, 130)
+		if fell.cat ~= "metal" then
+			cloud(pos, s, fell.cat, 20, 330 + s * 2, 5.5, 95)
+			cloud(pos + Vector(0, 0, s * 0.6), s * 1.5, fell.cat, 7, 60, 10, 60)
+		end
+		sound.Play("ambient/machines/wall_crash1.wav", pos, 100, math.random(62, 74), 1)
+		util.ScreenShake(pos, 4 + s * 0.06, 8, 1.3, 900 + s * 12)
+	end
 	if broke and size > 26 and cat ~= "metal" then cloud(pos + Vector(0, 0, size * 0.5), size * 2, cat, 4, 14, 8, 42) end -- hangs in the air for a while
 	if far < 2200 then
-		for _ = 1, math.Clamp(size / 4, 2, 12) * (broke and 1.6 or 0.6) do
+		for _ = 1, math.Clamp(size / 4, 2, 12) * (broke and 2 or 0.6) do
 			local v = VectorRand() * (60 + 110 * k)
 			v.z = math.abs(v.z) * 0.9
 			MB.LooseGib(pos + VectorRand() * size * 0.25 + Vector(0, 0, 3), MB.GibSize(math.Clamp(size * 0.09, 1, 4)), cat, v)
@@ -148,6 +160,8 @@ net.Receive("mb_fall", function()
 	local far = pos:Distance(EyePos())
 	if far > 6000 or not MB.Mats[cat] then return end
 	local k = math.Clamp(size / 60, 0.25, 1)
+	if size > 28 then fell = { pos = pos, size = size, cat = cat, till = CurTime() + 6 } end
+	if cat ~= "metal" and far < 4500 then cloud(pos, min(size, 110), cat, 5 + 5 * k, 0, 2.6, 75) end -- bursts out of the cracks as it lets go
 	if stuff(cat) == "stone" then sound.Play(slides[math.random(#slides)], pos, 78 + 18 * k, math.random(84, 100), 0.45 + 0.5 * k)
 	else sound.Play(heavy[stuff(cat)][1], pos, 92, math.random(62, 78), 1) end
 	if size > 30 then sound.Play("ambient/levels/caves/rumble" .. math.random(1, 3) .. ".wav", pos, 90, math.random(85, 105), 0.5 + 0.4 * k) end
@@ -511,6 +525,16 @@ function MB.CutEffects(cut, broken)
 		heat(cut)
 		if dist < 2500 then sparks(pos - dir, -dir, 6) end
 		for cat, list in pairs(broken) do for _, p in ipairs(list) do if p.fell then burst(p, cat, pos, dir, 30, 4, 2) end end end
+		return
+	end
+	if cut.kind == "burn" then -- crumbles away with a crack and a shower of sparks
+		local cat = next(broken)
+		if not cat then return end
+		dust(pos - dir * 4, -dir, min(cut.r, 60) * 0.7, cat, 4)
+		sparks(pos - dir * 3, -dir, dist < 2500 and 14 or 4)
+		local s = cat == "wood" and "physics/wood/wood_plank_break" .. math.random(1, 4) or "physics/concrete/concrete_break" .. math.random(2, 3)
+		sound.Play(s .. ".wav", pos, 75, math.random(75, 95), 0.7)
+		if dist < 2500 then for i, p in ipairs(broken[cat]) do if i > 2 then break end burst(p, cat, pos, -dir, 60, 3, 2) end end
 		return
 	end
 	local near = dist < 2500

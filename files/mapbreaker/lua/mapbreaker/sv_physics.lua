@@ -498,8 +498,9 @@ function MB.KeepChunks(before)
 end
 
 -- A lump knocked out of a wall or the ground. It starts just outside of the hole, on the side it is thrown to, and flies.
-local lumps, LUMPS = {}, 28
-local shards, SHARDS = {}, 50 -- what broke up while falling: the oldest bits go first
+local lumps, LUMPS = {}, 18
+local debris, DEBRIS = {}, 48
+local shards, SHARDS = {}, 32 -- what broke up while falling: the oldest bits go first
 local function throwLump(d, att)
 	local c, at = d.cut, MB.DropCenter(d)
 	local dir = Vector(c.dx, c.dy, c.dz)
@@ -580,7 +581,7 @@ local function room()
 	while #chunks >= MB.cvChunks:GetInt() do table.remove(chunks, 1):Remove() end
 	local n = 0
 	for _, e in ipairs(chunks) do n = n + (e.mbSolids or 1) end
-	return n > 320 and 2 or n > 180 and 4 or nil
+	return n > 160 and 1 or n > 90 and 3 or n > 50 and 6 or nil
 end
 local function admit(e, att)
 	if IsValid(att) and att:IsPlayer() and e.CPPISetOwner then e:CPPISetOwner(att) end
@@ -588,6 +589,16 @@ local function admit(e, att)
 		for i = #shards, 1, -1 do if not IsValid(shards[i]) then table.remove(shards, i) end end
 		while #shards >= SHARDS do table.remove(shards, 1):Remove() end
 		shards[#shards + 1] = e
+	end
+	local d = e.drop
+	if d and (d.of or d.cut and d.cut.kind == "drop") then -- what collapses leave behind: of the older half the smallest makes room
+		for i = #debris, 1, -1 do if not IsValid(debris[i]) then table.remove(debris, i) end end
+		while #debris >= DEBRIS do
+			local w = 1
+			for i = 2, math.ceil(#debris / 2) do if debris[i].drop.vol < debris[w].drop.vol and not debris[i]:IsPlayerHolding() then w = i end end
+			table.remove(debris, w):Remove()
+		end
+		debris[#debris + 1] = e
 	end
 	chunks[#chunks + 1], bodies[#bodies + 1] = e, e
 end
@@ -670,7 +681,9 @@ local function shatter(b)
 end
 hook.Add("Tick", "mb_break", function()
 	local b = table.remove(breaking, 1)
-	if b then shatter(b) end
+	if not b then return end
+	b.waited = (b.waited or 0) + 1 -- what it breaks into is worked out on the way down; if that isn't done yet, a moment more
+	if IsValid(b.e) and b.e.drop and not b.e.drop.parts and b.waited < 15 then breaking[#breaking + 1] = b else shatter(b) end
 end)
 
 -- While a slab slips out from between its neighbours (mbSlip): until one of its corners is about to get into something.
@@ -709,6 +722,14 @@ hook.Add("Tick", "mb_slide", function()
 	end
 end)
 
+-- Comes apart without having hit anything: burnt through, or stuck in what still stands.
+local function crumble(e)
+	if not IsValid(e) or e.mbBroke or e.mbFree or not MB.Breaks(e.drop) or e:IsPlayerHolding() or e.mbProp and e.mbProp.cuts[1] then return end
+	e.mbBroke = true
+	local p = e:GetPos()
+	breaking[#breaking + 1] = { e = e, pos = p - Vector(0, 0, e.drop.vol ^ (1 / 3) / 2), v = e:GetVelocity(), speed = 250 }
+end
+
 -- Returns true when it has to wait: the walls round it aren't ready yet.
 function MB.SpawnChunk(d, att, now)
 	if MB.cvChunks:GetInt() == 0 then return end
@@ -733,7 +754,7 @@ function MB.SpawnChunk(d, att, now)
 	local most = room()
 	if d.cut.told ~= #MB.Cuts then d.cut.told = #MB.Cuts MB.Slow("piece of " .. #d.list .. " parts comes loose") end
 	local e = ents.Create("mb_chunk")
-	e.drop, e.mbMost = d, most
+	e.drop, e.mbMost = d, d.cut.burnt and math.min(most or 4, 4) or most
 	e:SetPos(MB.DropCenter(d))
 	all = all and MB.Copies and d.cut.kind ~= "laser"
 	if all then
@@ -771,6 +792,11 @@ function MB.SpawnChunk(d, att, now)
 				local lean = math.Clamp(600 / ph:GetMass(), 0.5, 1.3)
 				ph:SetVelocity(away * 16 * lean + Vector(0, 0, -12))
 				ph:AddAngleVelocity(vector_up:Cross(away) * 20 * lean + VectorRand() * 4)
+				if c.burnt then timer.Simple(math.Rand(0.35, 0.8), function() crumble(e) end) end
+				timer.Simple(3, function() -- wedged between what still stands: that grinds it to pieces
+					local p = IsValid(e) and e:GetPhysicsObject()
+					if IsValid(p) and not p:IsAsleep() and p:GetVelocity():LengthSqr() < 200 * 200 then crumble(e) end
+				end)
 			else
 				ph:SetVelocity((dir + away * 0.5) * 22 * math.Clamp(400 / ph:GetMass(), 0.3, 1.5))
 				ph:AddAngleVelocity(VectorRand() * 12)
@@ -791,7 +817,7 @@ end
 local function lost(p)
 	return MB.SolidAt(p.x, p.y, p.z, -1) ~= nil or MB.LeafSolid(MB.World, p.x, p.y, p.z) and not MB.GoneAt(p.x, p.y, p.z, 0.1)
 end
-local guardAt = 0
+local guardAt, turn = 0, 0
 hook.Add("Tick", "mb_guard", function()
 	local now = CurTime()
 	for _, e in ipairs(chunks) do
@@ -809,19 +835,22 @@ hook.Add("Tick", "mb_guard", function()
 			end
 		end
 	end
-	if now < guardAt or not MB.World then return end
-	guardAt = now + 0.1
-	findWalkers()
-	for _, e in ipairs(chunks) do
+	if not MB.World then return end
+	if now >= guardAt then guardAt = now + 0.1 findWalkers() end
+	-- each of them about ten times a second, but never all in the same tick
+	turn = turn + 1
+	local every = math.max(math.floor(0.1 / engine.TickInterval() + 0.5), 1)
+	for i = turn % every + 1, #chunks, every do
+		local e = chunks[i]
 		local ph = IsValid(e) and not e.mbFree and e:GetPhysicsObject()
 		if #walkers > 0 and e.mbLight and IsValid(ph) and ph:IsMotionEnabled() then kick(e, ph) end
 		if IsValid(ph) and not ph:IsAsleep() and ph:IsMotionEnabled() then
 			local p = e:GetPos()
-			if e.mbLight then -- loose bits that hardly move any more come to rest: a heap of them may tremble for minutes
+			if e.mbLight or e.drop and (e.drop.shard or e.drop.of) then -- loose bits that hardly move any more come to rest: a heap of them may tremble for minutes
 				local q = e.mbRestAt
-				if not q or q:DistToSqr(p) > 2.5 or e:IsPlayerHolding() then e.mbRestAt, e.mbRests = p, 0 else
+				if not q or q:DistToSqr(p) > 2.5 or e:IsPlayerHolding() or not e.mbLight and ph:GetAngleVelocity():LengthSqr() > 64 then e.mbRestAt, e.mbRests = p, 0 else
 					e.mbRests = e.mbRests + 1
-					if e.mbRests >= 12 then e.mbRests = 0 ph:Sleep() continue end
+					if e.mbRests >= 12 and not lost(p) then e.mbRests = 0 ph:Sleep() continue end
 				end
 			end
 			if e:IsPlayerHolding() or not lost(p) then
@@ -832,6 +861,11 @@ hook.Add("Tick", "mb_guard", function()
 				if e.mbLost >= 3 then
 					e.mbBack = (e.mbBack or 0) + 1
 					MB.Slow("piece " .. (e.drop and e.drop.index or 0) .. " sank into the map at " .. math.floor(p.x) .. " " .. math.floor(p.y) .. " " .. math.floor(p.z) .. ", put back " .. e.mbBack)
+					if e.mbBack >= 2 and e.drop and (e.drop.of or e.drop.shard) then -- one of many that came down: it broke for good
+						thud(e.mbGood, e.drop, 200, true)
+						e:Remove()
+						continue
+					end
 					e:SetPos(e.mbGood) e:SetAngles(e.mbGoodAng)
 					ph:SetVelocityInstantaneous(still) ph:SetAngleVelocityInstantaneous(still)
 					e.mbLost = nil
@@ -856,6 +890,12 @@ hook.Add("Tick", "mb_stall", function()
 	if held and now > held.till then
 		for _, ph in ipairs(held) do if IsValid(ph) then ph:EnableMotion(true) ph:Wake() end end
 		held = nil
+	end
+	if gap > 0.09 and gap < 2 then -- the first signs of it: rubble that hardly moves any more lies still now instead of trembling on
+		for _, e in ipairs(chunks) do
+			local ph = IsValid(e) and e.mbFrom and CurTime() - e:GetCreationTime() > 2.5 and e:GetPhysicsObject()
+			if IsValid(ph) and not ph:IsAsleep() and ph:GetVelocity():LengthSqr() < 30 * 30 and not e:IsPlayerHolding() then ph:Sleep() end
+		end
 	end
 	if gap < 0.4 then return end
 	local moving = {}
@@ -898,6 +938,7 @@ hook.Add("Tick", "mb_physics", function()
 	end
 	-- only look at things by the holes
 	local seen, began = {}, SysTime()
+	local ahead = began
 	if W.goneCount > 0 or next(near) then
 		for _, e in ipairs(bodies) do
 			local ph = IsValid(e) and e:GetPhysicsObject()
@@ -933,6 +974,13 @@ hook.Add("Tick", "mb_physics", function()
 						end
 					end
 					if late then seen[e], e.mbAtHole = nil, nil end
+				end
+				if piece and v.z < -14 and SysTime() - ahead < 0.003 then
+					local down = math.min(v.z * 5, 0)
+					for _, br in ipairs(MB.BrushesIn(W, { ax - 30, ay - 30, az + down }, { bx + 30, by + 30, az })) do
+						if (br.hurt or br.touched) and not (br.patch or br).built then build(br, 0.003) break end
+					end
+					ahead = ahead - 0.001
 				end
 			end
 		end
@@ -973,6 +1021,7 @@ hook.Add("ShouldCollide", "mb_physics", function(a, b)
 	end
 	if a.mbSolid then a, b = b, a end
 	if b.mbSolid and not hits(a) then return false end
+	if a.mbFrom and b.mbFrom then return false end -- what comes down in collapses would only wedge: a heap that lies into itself costs nothing
 	if a.mbSlip and (b.mbSolid and (b.mbTop or 0) > a.mbFoot or b.mbSlip == a.mbSlip) then return false end
 	if a.mbLight and (b:IsNPC() or b:IsNextBot()) or b.mbLight and (a:IsNPC() or a:IsNextBot()) then return false end -- flying bits hurt nobody
 end)

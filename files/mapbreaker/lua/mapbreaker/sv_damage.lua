@@ -8,6 +8,22 @@ local queue = {}
 MB.Quiet = false
 function MB.Allowed() return MB.World and MB.Ready and MB.cvOn:GetBool() end
 
+-- Somebody swings or blows something up and nothing breaks: say why, now and then.
+function MB.WhyNot(ply, tool)
+	local why
+	if MB.Failed then why = "This map can't be broken: its file couldn't be read. Try another map."
+	elseif not MB.World or not MB.Ready then why = "Still getting this map ready, try again in a moment."
+	elseif not MB.cvOn:GetBool() then why = "Map destruction is switched off. Turn it on under Utilities > Procedural Damage > Server."
+	elseif tool and not MB.cvTools:GetBool() then why = "Hand tools are switched off. Turn them on under Utilities > Procedural Damage > Server."
+	elseif #MB.Cuts + #queue >= MB.cvMax:GetInt() then why = "The map has as many holes as the settings allow. Repair it, or raise \"Most holes\"." end
+	if not why then return end
+	if IsValid(ply) and ply:IsPlayer() and (ply.mbToldAt or 0) < CurTime() then
+		ply.mbToldAt = CurTime() + 12
+		ply:ChatPrint("[Procedural Damage] " .. why)
+	end
+	return why
+end
+
 -- How far it is to the other side of a wall, if that is near and out in the open.
 local function through(pos, dir, most)
 	for d = 2, most, 2 do
@@ -68,6 +84,7 @@ end
 MB.LaserBack = 40
 function MB.LaserDeep(a, b, n)
 	local dir, deep, solid = -n, 0, false
+	if not MB.World then return MB.LaserBack, false end
 	local count = math.max(math.ceil(a:Distance(b) / 4), 2) -- the ends often lie in slots that are there already
 	for i = 0, count do
 		local open, void = through(LerpVector(i / count, a, b), dir, 300)
@@ -77,6 +94,7 @@ function MB.LaserDeep(a, b, n)
 	return deep, solid
 end
 function MB.LaserCut(a, b, n, att, deep, wait)
+	if MB.WhyNot(att, true) then return end
 	local dir = -n
 	dir = Vector(q(dir.x, 1024), q(dir.y, 1024), q(dir.z, 1024))
 	local along, mid = b - a, (a + b) * 0.5
@@ -88,12 +106,12 @@ function MB.LaserCut(a, b, n, att, deep, wait)
 end
 
 -- A whole part comes loose: list = { x, y, z, volume of each solid, one after the other }, last = what held it longest.
-function MB.DropPart(list, last, att)
+function MB.DropPart(list, last, att, burnt)
 	local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 	for i = 1, #list, 4 do for k = 1, 3 do lo[k], hi[k] = math.min(lo[k], list[i + k - 1]), math.max(hi[k], list[i + k - 1]) end end
 	local r = math.Clamp(math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3]) / 2, 8, 200)
 	queue[#queue + 1] = { x = q((lo[1] + hi[1]) / 2, 8), y = q((lo[2] + hi[2]) / 2, 8), z = q((lo[3] + hi[3]) / 2, 8), dx = 0, dy = 0, dz = -1, r = q(r, 8), depth = q(r, 8),
-		seed = math.random(1, 2 ^ 30), kind = "drop", list = list, last = last, att = att }
+		seed = math.random(1, 2 ^ 30), kind = "drop", list = list, last = last, att = att, burnt = burnt }
 end
 function MB.Waiting() return #queue end
 
@@ -205,6 +223,7 @@ end
 
 --[[ One swing or push of a hand tool. Tough stuff takes several. Returns the material and whether it did anything. ]]
 function MB.ToolHit(kind, pos, n, dir, r, depth, att, strength)
+	if MB.WhyNot(att, true) then return end
 	local cat = MB.CatAt(pos, dir) or MB.CatAt(pos, -n)
 	if not cat then return end
 	local m = MB.Kinds[kind][cat] or 0
@@ -222,6 +241,7 @@ end
 local bars, barPower = {}, { laser = 1.3, sledge = 0.5, torch = 1.3, drill = 0.5, pick = 0.45, shovel = 0.2, bullet = 1, rifle = 1, heavy = 1.4, shot = 1 }
 function MB.BarHit(bar, kind, strength, dir, att)
 	if not MB.Allowed() then return end
+	if MB.IsBullet[kind] and not MB.cvBullets:GetBool() or not MB.IsBullet[kind] and not MB.cvTools:GetBool() then return end
 	local wood = bar.kind.mat == "stud"
 	bars[bar.key] = (bars[bar.key] or 0) + strength * (barPower[kind] or 0.4)
 	chip(bar.pos, -dir, wood and "wood" or "metal", 4)
@@ -324,6 +344,7 @@ function MB.Explode(pos, r, dmg, att, inf, kind, wide, deep)
 	sound.Play("ambient/explosions/explode_" .. math.random(1, 9) .. ".wav", pos, r > 110 and 120 or 105, math.random(90, 105))
 	util.BlastDamage(IsValid(inf) and inf or game.GetWorld(), IsValid(att) and att or game.GetWorld(), pos, r * 2, dmg)
 	MB.Quiet = false
+	MB.WhyNot(att)
 	MB.Blast(pos, r, att, kind, wide, deep)
 end
 
@@ -482,6 +503,8 @@ function MB.Repair(pos, r)
 	MB.FinishCut()
 	bear(math.huge)
 	MB.MendPanes(pos, r)
+	MB.DouseFires(pos, r)
+	MB.ForgetFire()
 	local keep = {}
 	for _, c in ipairs(MB.Cuts) do
 		if pos and Vector(c.x, c.y, c.z):DistToSqr(pos) > r * r then keep[#keep + 1] = c end

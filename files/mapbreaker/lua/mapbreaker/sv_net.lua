@@ -34,7 +34,7 @@ net.Receive("mb_ready", function(_, ply)
 	if (ply.mbAsked or 0) > CurTime() then return end
 	ply.mbAsked = CurTime() + 2
 	MB.TellLamps(ply)
-	if MB.Ready then MB.SendAll(ply) MB.SendProps(ply) MB.SendPanes(ply) else waiting[ply] = true end
+	if MB.Ready then MB.SendAll(ply) MB.SendProps(ply) MB.SendPanes(ply) MB.SendFires(ply) else waiting[ply] = true end
 end)
 hook.Add("MapBreakerReady", "mb_net", function()
 	for p in pairs(waiting) do if IsValid(p) then MB.SendAll(p) end end
@@ -82,4 +82,26 @@ timer.Create("mb_lamps", 1, 0, function()
 			return
 		end
 	end
+end)
+
+---- Admins on a server they don't host: the game itself won't let them change its settings ----
+
+concommand.Add("mb_set", function(ply, _, args)
+	if IsValid(ply) and not ply:IsAdmin() then return end
+	local cv = MB.ServerSettings[args[1] or ""] and GetConVar(args[1])
+	local v = tonumber(args[2])
+	if not cv or not v then return end
+	RunConsoleCommand(args[1], tostring(math.Clamp(v, cv:GetMin() or v, cv:GetMax() or v)))
+end)
+
+-- "mb_status" in the console of a player: what the server has to say.
+function MB.Status()
+	local on = {}
+	for _, n in ipairs({ "mb_enabled", "mb_bullets", "mb_impacts", "mb_tools", "mb_explosions", "mb_collapse", "mb_stress", "mb_fire", "mb_props" }) do on[#on + 1] = n:sub(4) .. " " .. GetConVar(n):GetString() end
+	return ("version %s, map %s: %s, %d holes, %s; DLL: %s"):format(MB.Version, game.GetMap(), MB.Failed and "can't be read (" .. tostring(MB.Failed) .. ")" or MB.Ready and "ready" or "still being read",
+		MB.Cuts and #MB.Cuts or 0, table.concat(on, ", "), tostring(MB.DllWhy))
+end
+concommand.Add("mb_status_server", function(ply)
+	local s = "[Procedural Damage] Server: " .. MB.Status()
+	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, s .. "\n") else print(s) end
 end)

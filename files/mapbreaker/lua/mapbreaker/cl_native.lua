@@ -14,6 +14,28 @@ function MB.Tell(what)
 	timer.Simple(3, function() chat.AddText(Color(255, 170, 60), "[Procedural Damage] ", color_white, what) end)
 end
 
+-- The DLL is there but of no use: what the player can do about it. The addon works either way.
+function MB.DllHint(why)
+	if not MB.cvDll:GetBool() then return end
+	local function has(side) return file.Exists("lua/bin/" .. side .. "_mapbreaker_win64.dll", "GAME") end
+	local cl, sv = has("gmcl"), has("gmsv")
+	if not cl and not sv then return end
+	local still = " Everything still works without it."
+	if jit.arch ~= "x64" then return "The DLL needs the 64-bit game, and this is the 32-bit one. In Steam: Garry's Mod > Properties > Betas > None, then start it normally." .. still end
+	if not cl or not sv then return "Only one of the two DLL files is in garrysmod/lua/bin. It needs both gmcl_mapbreaker_win64.dll and gmsv_mapbreaker_win64.dll." .. still end
+	if BRANCH and BRANCH ~= "unknown" and BRANCH ~= "public" and BRANCH ~= "main" then
+		return "The DLL doesn't fit the \"" .. BRANCH .. "\" version of Garry's Mod. In Steam: Garry's Mod > Properties > Betas > None." .. still
+	end
+	if why and why:find("different version", 1, true) then return "Garry's Mod was updated and the DLL doesn't fit it yet. Look for a newer DLL on the GitHub page." .. still end
+end
+concommand.Add("mb_status", function()
+	print("[Procedural Damage] You: version " .. MB.Version .. ", " .. tostring(jit.arch) .. ", game version " .. tostring(VERSIONSTR) .. " " .. tostring(BRANCH) .. "; map "
+		.. (MB.Failed and "can't be read (" .. tostring(MB.Failed) .. ")" or MB.Ready and "ready" or "still being read") .. "; DLL: " .. tostring(MB.Pic.why or MB.DllWhy))
+	local hint = MB.DllHint(MB.Pic.why)
+	if hint then print("  " .. hint) end
+	RunConsoleCommand("mb_status_server")
+end)
+
 ---- The surfaces the map was compiled into ----
 
 function MB.ReadFaces(W, faces, first, number)
@@ -294,14 +316,20 @@ function Pic.Start(W, again)
 	if not W.nums or not W.cut then Pic.why = "no surfaces" MB.Note("picture: " .. Pic.why) return end
 	if not MB.Hosting() then Pic.why = "only in a game of your own" say() later(W, again) return end
 	N = MB.NativeModule()
-	if not N then Pic.why, W.lampLumps = MB.DllWhy, nil MB.Note("picture: " .. Pic.why) return end
+	if not N then
+		Pic.why, W.lampLumps = MB.DllWhy, nil
+		MB.Note("picture: " .. Pic.why)
+		local hint = MB.DllHint()
+		if hint then MB.Tell(hint) end
+		return
+	end
 	MB.Look.Start(N)
 	local ok, why = N.Open(W.nums.faces, W.nums.leafs)
 	Pic.ready, see = ok, nil
 	Pic.why = ok and "working" or why
 	say()
 	if not ok and why == "only in a game of your own" then later(W, again) end
-	if not ok and why ~= "only in a game of your own" then MB.Tell("The DLL can't get at this map's picture (" .. tostring(why) .. "). Holes and shadows will look worse.") end
+	if not ok and why ~= "only in a game of your own" then MB.Tell(MB.DllHint(why) or "The DLL can't get at this map's picture (" .. tostring(why) .. "). Holes and shadows will look worse.") end
 	if ok and cvWalls:GetBool() then
 		Pic.on = true
 		MB.Lamp.Start(N, W)

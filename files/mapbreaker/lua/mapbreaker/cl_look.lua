@@ -22,7 +22,7 @@ function Look.On() return K ~= nil and cvLook:GetBool() end
 
 ---- Handing over ----
 
-local burns = { blast = 0.3, breach = 0.3, torch = 0.5, laser = 0.25 }
+local burns = { blast = 0.3, breach = 0.3, torch = 0.5, laser = 0.25, burn = 0.85 }
 local none = { 0.35, 0.34, 0.33 }
 local function put(S, ...)
 	local n = #S

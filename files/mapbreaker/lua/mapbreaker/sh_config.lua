@@ -1,4 +1,5 @@
 -- Settings, and how tough each kind of material is.
+MB.Version = "1.1"
 local flags = { FCVAR_ARCHIVE, FCVAR_REPLICATED }
 MB.cvOn = CreateConVar("mb_enabled", "1", flags, "Map destruction on/off", 0, 1)
 MB.cvPower = CreateConVar("mb_power", "1", flags, "Size of the holes", 0.25, 3)
@@ -9,12 +10,20 @@ MB.cvBullets = CreateConVar("mb_bullets", "1", flags, "Bullets chip away at wall
 MB.cvPen = CreateConVar("mb_penetration", "1", flags, "Bullets go through thin walls", 0, 1)
 MB.cvProps = CreateConVar("mb_impacts", "1", flags, "Heavy, fast props and vehicles smash walls", 0, 1)
 MB.cvBlasts = CreateConVar("mb_explosions", "1", flags, "Every explosion breaks the map, not only this addon's", 0, 1)
+MB.cvTools = CreateConVar("mb_tools", "1", flags, "Hand tools, crowbars and other melee weapons break the map", 0, 1)
 MB.cvCollapse = CreateConVar("mb_collapse", "1", flags, "Pieces of map that nothing holds up fall and become physics objects", 0, 1)
 MB.cvStress = CreateConVar("mb_stress", "1", flags, "Structures that lose their hold crack, groan and give way", 0, 1)
+MB.cvFire = CreateConVar("mb_fire", "1", flags, "Buildings can burn", 0, 1)
+MB.cvFireBlasts = CreateConVar("mb_fire_blasts", "1", flags, "Explosions leave small fires behind", 0, 1)
+MB.cvFireSpeed = CreateConVar("mb_fire_speed", "1", flags, "How fast fire spreads", 0.25, 4)
+MB.cvMaxFires = CreateConVar("mb_maxfires", "60", flags, "Most places that burn at once", 5, 150)
 MB.cvCarve = CreateConVar("mb_props", "1", flags, "Props get holes and break apart too", 0, 1)
 MB.cvNPC = CreateConVar("mb_hurt_npcs", "0", flags, "Procedural Damage explosives and tools also hurt NPCs, ragdolls and turrets", 0, 1)
 MB.cvChunks = CreateConVar("mb_maxchunks", "150", flags, "Most cut-off pieces of map lying around as physics objects", 0, 300)
 MB.cvMax = CreateConVar("mb_maxcuts", "2500", flags, "Most holes a map can have at once", 50, 6000)
+
+MB.ServerSettings = { mb_enabled = true, mb_power = true, mb_depth = true, mb_walls = true, mb_flashlight = true, mb_bullets = true, mb_penetration = true, mb_impacts = true, mb_explosions = true,
+	mb_tools = true, mb_collapse = true, mb_stress = true, mb_fire = true, mb_fire_blasts = true, mb_fire_speed = true, mb_maxfires = true, mb_props = true, mb_hurt_npcs = true, mb_maxchunks = true, mb_maxcuts = true }
 
 --[[ Categories. hp: bullet damage needed to knock a chip out. pen: units of it a 10 damage bullet goes through.
      inside: texture of a broken surface, best first. ]]
@@ -41,11 +50,12 @@ MB.Kinds = {
 	sledge = { concrete = 0.95, brick = 1.2, plaster = 1.4, tile = 1.2, wood = 1.2, metal = 0.45, glass = 1.8, dirt = 0.5, rock = 0.85 },
 	drill = { concrete = 1, brick = 1, plaster = 1, tile = 1, wood = 0.9, metal = 0.7, glass = 1.4, dirt = 0.9, rock = 1 },
 	torch = { concrete = 0, brick = 0, plaster = 0.5, tile = 0, wood = 0.7, metal = 1, glass = 1, dirt = 0, rock = 0 },
+	burn = { concrete = 0.5, brick = 0.55, plaster = 1, tile = 0.5, wood = 1.2, metal = 0, glass = 1, dirt = 0, rock = 0 },
 	snap = {},
 	laser = { concrete = 1, brick = 1, plaster = 1, tile = 1, wood = 1, metal = 1, glass = 1, dirt = 1, rock = 1 },
 	smash = { concrete = 0.85, brick = 1.05, plaster = 1.2, tile = 1, wood = 1.15, metal = 0.4, glass = 1.8, dirt = 0.5, rock = 0.5 },
 }
-MB.KindNames = { "bullet", "blast", "breach", "pick", "shovel", "sledge", "drill", "torch", "smash", "rifle", "heavy", "shot", "gouge", "exit", "snap", "laser", "fail", "drop" }
+MB.KindNames = { "bullet", "blast", "breach", "pick", "shovel", "sledge", "drill", "torch", "smash", "rifle", "heavy", "shot", "gouge", "exit", "snap", "laser", "fail", "drop", "burn" }
 MB.KindID = {}
 for i, k in ipairs(MB.KindNames) do MB.KindID[k] = i end
 MB.Kinds.fail = MB.Kinds.laser -- gives way under its own weight
@@ -69,13 +79,14 @@ local sizes = {
 	torch = { plaster = { 1.2, 0.7 }, wood = { 1.4, 0.8 }, metal = { 1, 1 }, glass = { 1.2, 1 } },
 	smash = { concrete = { 1, 0.85 }, brick = { 1.05, 0.95 }, plaster = { 1.2, 1.5 }, tile = { 1.1, 0.8 }, wood = { 1.1, 1.3 }, metal = { 0.7, 0.6 }, glass = { 1.7, 1.4 }, dirt = { 0.9, 0.6 }, rock = { 0.7, 0.45 } },
 }
+sizes.burn = { concrete = { 1, 0.5 }, brick = { 1, 0.6 }, plaster = { 1.3, 1.3 }, tile = { 1, 0.5 }, wood = { 1.35, 1.3 }, glass = { 1.5, 1 } }
 sizes.laser = {}
 for cat in pairs(MB.Kinds.laser) do sizes.laser[cat] = { 1, 1 } end
 sizes.fail = {}
 for cat in pairs(MB.Kinds.laser) do sizes.fail[cat] = { 1, 1 } end
 -- p: form of the hole (1 a cone, 2 a bowl, 4 a straight shaft with a flat end). a: how ragged.
 local forms = {
-	laser = { 4, 0 }, fail = { 2.6, 1.3 },
+	burn = { 1.8, 1.4 }, laser = { 4, 0 }, fail = { 2.6, 1.3 },
 	bullet = { 1.6, 1.3 }, rifle = { 1.8, 1.25 }, heavy = { 1.7, 1.35 }, shot = { 2.1, 1.45 }, gouge = { 2, 1 }, exit = { 1.4, 1.45 }, blast = { 1.9, 1.05 }, breach = { 3, 0.8 },
 	pick = { 1.35, 1.15 }, shovel = { 2.6, 0.7 }, sledge = { 1.8, 1.15 }, drill = { 3.4, 0.6 }, torch = { 4, 0.3 }, smash = { 2.3, 1.2 },
 }

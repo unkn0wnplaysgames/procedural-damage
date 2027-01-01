@@ -8,7 +8,7 @@ ENT.DoNotDuplicate = true
 
 function ENT:SetupDataTables() self:NetworkVar("Int", 0, "Drop") end
 
-local MOST, FEW = 16, 5 -- solids in a body: big pieces, loose bits. The engine has to look at every one against every one (see build in sv_physics)
+local MOST, FEW = 10, 3 -- solids in a body: big pieces, loose bits. The engine has to look at every one against every one (see build in sv_physics)
 local WAYS = {}
 for x = -1, 1 do for y = -1, 1 do for z = -1, 1 do
 	local n = math.abs(x) + math.abs(y) + math.abs(z)
@@ -152,6 +152,7 @@ if SERVER then
 		if not d then self:Remove() return end
 		self:SetModel("models/hunter/blocks/cube025x025x025.mdl")
 		self:SetDrop(d.index)
+		if d.cut and d.cut.kind == "drop" then self.mbFrom = d.cut end -- never changes
 		local mid = MB.DropCenter(d)
 		local mesh, pieces = hull(d, math.min(self.mbMost or MOST, isLight(d) and FEW or MOST)), {}
 		self.mbSolids = #mesh
@@ -216,6 +217,7 @@ hook.Add("Think", "mb_looks", function()
 		if not e then return end
 		if not IsValid(e) or not e.mbDrop or MB.DropOf(e:GetDrop()) ~= e.mbDrop then return end
 		local d = e.mbDrop
+		if MB.Breaks(d) and CurTime() < (e.mbFineAt or 0) then looks[#looks + 1] = e return end -- most of these break up before anybody could see the difference
 		look = coroutine.create(function()
 			local parts = MB.ChunkParts(d, false, true)
 			if IsValid(e) and #parts > 0 then e:Look(parts) end
@@ -259,7 +261,7 @@ function ENT:Think()
 			if not self.mbHull and not isLight(d) then MB.SetBody(self, hull(d)) end -- nobody bumps into the loose bits
 			self:Look(parts)
 			self.mbDrop = d
-			if not isLight(d) and ok and not d.of then looks[#looks + 1] = self end
+			if not isLight(d) and ok and not d.of then self.mbFineAt = CurTime() + 2.5 looks[#looks + 1] = self end
 			MB.PartsSoon(d)
 			spent = spent + SysTime() - began
 			if MB.Took then MB.Took("pieces", SysTime() - began) end
