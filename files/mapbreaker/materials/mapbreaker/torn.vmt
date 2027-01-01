@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+	"$basetexture" "mapbreaker/torn"
+	"$translucent" "1"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+}
