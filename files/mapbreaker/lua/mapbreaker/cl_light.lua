@@ -201,7 +201,8 @@ local ray = { start = Vector(), endpos = Vector(), mask = MASK_SOLID_BRUSHONLY }
 -- { r, g, b, 1 if the sun gets there }
 function MB.OpenSample(W, x, y, z, nx, ny, nz)
 	if skyAt ~= #MB.Cuts or skyCount > 6000 then skies, skyCount, skyAt = {}, 0, #MB.Cuts end
-	local k = floor(x / 8) .. "," .. floor(y / 8) .. "," .. floor(z / 8) .. "," .. floor(nx * 2 + 0.5) .. floor(ny * 2 + 0.5) .. floor(nz * 2 + 0.5)
+	-- one number for the place and the way it faces (this is asked for every corner: text would take longer than all the rest)
+	local k = (((floor(x / 8) + 8192) * 16384 + floor(y / 8) + 8192) * 16384 + floor(z / 8) + 8192) * 27 + (floor(nx + 0.5) + 1) * 9 + (floor(ny + 0.5) + 1) * 3 + floor(nz + 0.5) + 1
 	local t = skies[k]
 	if t == nil then
 		t = { 0, 0, 0, 0 }

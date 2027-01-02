@@ -17,11 +17,11 @@ local function noise(x, y, z)
 	fx, fy, fz = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)
 	local a, b = perm[x0 % 256], perm[(x0 + 1) % 256]
 	local aa, ab, ba, bb = perm[(a + y0) % 256], perm[(a + y0 + 1) % 256], perm[(b + y0) % 256], perm[(b + y0 + 1) % 256]
-	local function v(p, k) return val[(p + z0 + k) % 256] end
-	local l0 = v(aa, 0) + (v(ba, 0) - v(aa, 0)) * fx
-	local l1 = v(ab, 0) + (v(bb, 0) - v(ab, 0)) * fx
-	local h0 = v(aa, 1) + (v(ba, 1) - v(aa, 1)) * fx
-	local h1 = v(ab, 1) + (v(bb, 1) - v(ab, 1)) * fx
+	-- no function in here: making one on every call keeps LuaJIT from compiling this, and everything that uses it
+	local p, q = val[(aa + z0) % 256], val[(ab + z0) % 256]
+	local l0, l1 = p + (val[(ba + z0) % 256] - p) * fx, q + (val[(bb + z0) % 256] - q) * fx
+	p, q = val[(aa + z0 + 1) % 256], val[(ab + z0 + 1) % 256]
+	local h0, h1 = p + (val[(ba + z0 + 1) % 256] - p) * fx, q + (val[(bb + z0 + 1) % 256] - q) * fx
 	local l, h = l0 + (l1 - l0) * fy, h0 + (h1 - h0) * fy
 	return l + (h - l) * fz
 end
@@ -337,25 +337,27 @@ function Shape.Carve(list, blobs, skip, gone, rim, newer)
 end
 
 -- Chops a polygon into squares of size h, so a ragged edge can run through it.
+local function strips(list, x, y, z, h)
+	local out = {}
+	for n = 1, #list do
+		local p = list[n]
+		local lo, hi = math.huge, -math.huge
+		for i = 1, #p do local e = p[i][1] * x + p[i][2] * y + p[i][3] * z lo, hi = min(lo, e), max(hi, e) end
+		local cur = p
+		if n % 4 == 0 and MB.Rest then MB.Rest() end
+		for k = floor(lo / h) + 1, floor(hi / h) do
+			local back, front = byPlane(cur, x, y, z, k * h)
+			if back then out[#out + 1] = back end
+			cur = front
+			if not cur then break end
+		end
+		if cur then out[#out + 1] = cur end
+	end
+	return out
+end
 function Shape.Grid(pts, nx, ny, nz, h)
 	local ux, uy, uz, vx, vy, vz = CSG.Basis(nx, ny, nz)
-	local function strips(list, x, y, z)
-		local out = {}
-		for _, p in ipairs(list) do
-			local lo, hi = math.huge, -math.huge
-			for i = 1, #p do local e = p[i][1] * x + p[i][2] * y + p[i][3] * z lo, hi = min(lo, e), max(hi, e) end
-			local cur = p
-			for k = floor(lo / h) + 1, floor(hi / h) do
-				local back, front = byPlane(cur, x, y, z, k * h)
-				if back then out[#out + 1] = back end
-				cur = front
-				if not cur then break end
-			end
-			if cur then out[#out + 1] = cur end
-		end
-		return out
-	end
-	return strips(strips({ pts }, ux, uy, uz), vx, vy, vz)
+	return strips(strips({ pts }, ux, uy, uz, h), vx, vy, vz, h)
 end
 
 -- Cuts the square around a blob out of polygons on one plane: the rest, and the square.

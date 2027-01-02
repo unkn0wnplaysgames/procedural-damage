@@ -38,6 +38,7 @@ if SERVER then
 		for _, e in ents.Iterator() do prepare(e) end
 	end
 	hook.Add("InitPostEntity", "mb_panes", all)
+	timer.Simple(5, all)
 	hook.Add("OnEntityCreated", "mb_panes", function(e)
 		if IsValid(e) and (brushy[e:GetClass()] or e:GetClass() == "func_reflective_glass") then timer.Simple(0, function() prepare(e) end) end
 	end)

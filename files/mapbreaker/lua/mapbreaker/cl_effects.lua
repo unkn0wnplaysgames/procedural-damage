@@ -495,6 +495,70 @@ hook.Add("PostDrawTranslucentRenderables", "mb_hot", function(depth, sky, sky3d)
 	end
 end)
 
+--[[ An explosion against a wall: lumps that draw a trail of dust through the air, embers, a skirt of dust that races along the ground,
+     and dark smoke that hangs on for a while. ]]
+local function bang(cut, pos, dir, cat, dist)
+	local ease = MB.Ease()
+	local e = ParticleEmitter(pos)
+	if not e then return end
+	local c = (MB.Mats[cat] or MB.Mats.concrete).dust
+	local k, size = lit(pos - dir * 14), min(cut.r, 150)
+	local function puff(at, vel, life, alpha, s0, s1, drag, fall, r, g, b)
+		local p = e:Add("particle/smokesprites_000" .. math.random(1, 9), at)
+		if not p then return end
+		p:SetVelocity(vel) p:SetDieTime(life)
+		p:SetStartAlpha(alpha) p:SetEndAlpha(0)
+		p:SetStartSize(s0) p:SetEndSize(s1)
+		p:SetRoll(rand(0, 360)) p:SetRollDelta(rand(-0.6, 0.6))
+		p:SetAirResistance(drag) p:SetGravity(Vector(0, 0, fall))
+		p:SetColor(min(r, 255), min(g, 255), min(b, 255))
+		return p
+	end
+	local back = -dir
+	-- trails: puffs along one path, the later ones faster and smaller, so together they make a streak that bends down
+	for _ = 1, math.ceil(math.Clamp(size / 11, 3, 10) * ease) do
+		local way = (back * rand(0.5, 1.3) + VectorRand() * 0.75 + Vector(0, 0, rand(0.1, 0.6))):GetNormalized()
+		local speed = rand(260, 620) * (0.6 + size / 200)
+		local n = dist < 1800 and 8 or 5
+		for i = 1, n do
+			local t = i / n
+			local j = rand(0.75, 1) * k
+			puff(pos + back * 5, way * speed * (0.25 + 0.75 * t), rand(0.7, 1.1) * (0.8 + size / 150), 150 - 60 * t, size * (0.1 - 0.055 * t), size * (0.3 - 0.16 * t), 45, -260, c[1] * j, c[2] * j, c[3] * j)
+		end
+	end
+	-- along the ground, if there is some close below
+	local g = util.TraceLine({ start = pos + back * 10, endpos = pos + back * 10 - Vector(0, 0, size * 1.1 + 20), mask = MASK_SOLID_BRUSHONLY })
+	if g.HitWorld and not g.StartSolid and size > 30 then
+		local n = math.ceil(math.Clamp(size / 6, 7, 20) * ease)
+		for i = 1, n do
+			local a = i / n * 6.283 + rand(-0.2, 0.2)
+			local out = Vector(math.cos(a), math.sin(a), 0)
+			if out:Dot(dir) < 0.5 then
+				local j = rand(0.85, 1.05) * k
+				local p = puff(g.HitPos + Vector(0, 0, 5) + out * size * 0.2, out * rand(0.8, 1.2) * (260 + size * 3), rand(1.2, 2.4), rand(60, 100), size * 0.1, size * rand(0.5, 0.85), 190, 5, c[1] * j, c[2] * j, c[3] * j)
+				if p then p:SetCollide(true) p:SetBounce(0) end
+			end
+		end
+	end
+	-- smoke
+	for _ = 1, math.ceil(math.Clamp(size / 14, 3, 9) * ease) do
+		local j = rand(26, 52) * (0.45 + 0.55 * k)
+		puff(pos + back * 8 + VectorRand() * size * 0.3, back * rand(10, 60) + VectorRand() * 26 + Vector(0, 0, rand(18, 60)), rand(3, 6.5), rand(70, 125), size * rand(0.2, 0.4), size * rand(0.9, 1.5), 60, rand(6, 20), j, j * 0.97, j * 0.93)
+	end
+	-- embers
+	for _ = 1, math.ceil(math.Clamp(size / 3, 8, 36) * ease) do
+		local p = e:Add("effects/spark", pos + back * 4)
+		if p then
+			p:SetVelocity(back * rand(60, 480) + VectorRand() * 240 + Vector(0, 0, rand(0, 160)))
+			p:SetDieTime(rand(0.5, 1.9)) p:SetStartAlpha(255) p:SetEndAlpha(0)
+			p:SetStartSize(rand(0.8, 2.1)) p:SetEndSize(0) p:SetStartLength(rand(2, 7)) p:SetEndLength(1)
+			p:SetGravity(Vector(0, 0, rand(-420, -180))) p:SetAirResistance(40) p:SetCollide(true) p:SetBounce(0.3)
+			p:SetColor(255, math.random(110, 190), 60)
+		end
+	end
+	e:Finish()
+end
+
 -- What the finished picture brought to light: torn pipes and knocked-out bars.
 function MB.AfterBuild(cuts)
 	startLeaks()
@@ -538,6 +602,10 @@ function MB.CutEffects(cut, broken)
 		return
 	end
 	local near = dist < 2500
+	if (cut.kind == "blast" and cut.r > 24 or cut.kind == "breach") and dist < 4000 and (scorch.bang or 0) < CurTime() then
+		scorch.bang = CurTime() + 0.12 -- one explosion makes several holes
+		bang(cut, pos, dir, next(broken) or "concrete", dist)
+	end
 	local blast = cut.kind == "blast" or cut.kind == "breach"
 	local n = 0
 	for cat, list in SortedPairs(broken) do
@@ -568,7 +636,7 @@ function MB.CutEffects(cut, broken)
 			end
 		end
 	end
-	if cut.kind == "blast" and cut.r > 24 and dist < 3000 and (scorch.t or 0) < CurTime() then
+	if cut.kind == "blast" and cut.r > 24 and dist < 3000 and (cut.earth or not MB.Sooty(cut)) and (scorch.t or 0) < CurTime() then
 		scorch.t = CurTime() + 0.3
 		local a = -dir:Angle():Forward()
 		util.Decal("Scorch", pos + a * 8, pos - a * 16)

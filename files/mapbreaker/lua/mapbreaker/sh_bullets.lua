@@ -185,6 +185,7 @@ local function last()
 end
 if not (GAMEMODE and GAMEMODE.mbBullets) then hook.Add("EntityFireBullets", "mb_bullets", bullets) end
 hook.Add("InitPostEntity", "mb_bullets", last)
+timer.Simple(5, last) -- should another addon have kept that from us
 
 -- Another addon answered first, so we never saw this shot: then at least where it landed.
 hook.Add("PostEntityFireBullets", "mb_bullets", function(ent, data)

@@ -1,5 +1,5 @@
 -- Settings, and how tough each kind of material is.
-MB.Version = "1.1"
+MB.Version = "1.2"
 local flags = { FCVAR_ARCHIVE, FCVAR_REPLICATED }
 MB.cvOn = CreateConVar("mb_enabled", "1", flags, "Map destruction on/off", 0, 1)
 MB.cvPower = CreateConVar("mb_power", "1", flags, "Size of the holes", 0.25, 3)

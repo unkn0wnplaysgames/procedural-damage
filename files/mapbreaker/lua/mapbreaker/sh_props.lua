@@ -23,8 +23,11 @@ function MB.Living(e) -- what this addon leaves alone
 	return c:find("turret", 1, true) ~= nil or c:find("ragdoll", 1, true) ~= nil
 end
 
+-- Part of something built (a tank with ACF armour): its props belong together, and ACF decides when they break.
+local function built(e) return MB.HasACF and e:GetClass() ~= "mb_chunk" and (IsValid(e:GetParent()) or e:IsConstrained()) end
+
 function MB.CanCarve(e)
-	return IsValid(e) and ok[e:GetClass()] and not MB.Living(e) and not e:IsVehicle() and not e:IsPlayer() and MB.cvCarve:GetBool() and MB.cvOn:GetBool()
+	return IsValid(e) and not built(e) and ok[e:GetClass()] and not MB.Living(e) and not e:IsVehicle() and not e:IsPlayer() and MB.cvCarve:GetBool() and MB.cvOn:GetBool()
 		and not (e:GetModel() or "*"):find("^%*") and not (e:GetModel() or ""):find("turret", 1, true)
 end
 

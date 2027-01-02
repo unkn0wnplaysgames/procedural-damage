@@ -35,6 +35,25 @@ local WATCH = { "Think", "Tick", "PreRender", "RenderScene", "PreDrawOpaqueRende
 
 function MB.Took(what, t) spent[what] = (spent[what] or 0) + t end
 
+--[[ Any addon that answers Think or Tick (a stray "return true" is enough) keeps it from all hooks that come after it. Nothing of ours would
+     move any more, and nobody would know why. Hooks that aren't asked for a while are called from a timer instead. ]]
+local helped, helping = {}, false
+MB.Blocked = 0
+local function help()
+	local all, n = hook.GetTable(), 0
+	for _, w in ipairs(helped) do
+		w.missed = w.missed + 1
+		if w.missed > 12 and all[w.event] and all[w.event][w.id] == w.f then
+			n = n + 1
+			helping = true
+			ProtectedCall(w.f)
+			helping = false
+		end
+	end
+	if n > 0 and MB.Blocked == 0 then print("[Procedural Damage] another addon keeps " .. n .. " of our hooks from running; they are called in another way now") end
+	MB.Blocked = n
+end
+
 local function watch()
 	local all = hook.GetTable()
 	for _, event in ipairs(WATCH) do
@@ -44,12 +63,16 @@ local function watch()
 		end
 		for id, f in pairs(mine) do
 			local name = id:sub(4)
-			hook.Add(event, id, function(...)
+			local w = { event = event, id = id, missed = 0 }
+			if event == "Think" or event == "Tick" then helped[#helped + 1] = w end
+			w.f = function(...)
+				if not helping then w.missed = 0 end
 				local t = now()
 				local a, b, c = f(...)
 				spent[name] = (spent[name] or 0) + now() - t
 				return a, b, c
-			end)
+			end
+			hook.Add(event, id, w.f)
 		end
 	end
 end
@@ -78,5 +101,6 @@ timer.Create("mb_clock", 1, 0, function()
 	started = true
 	timer.Remove("mb_clock")
 	watch()
+	timer.Create("mb_help", 0, 0, help)
 	hook.Add(CLIENT and "Think" or "Tick", "mb_clock", look)
 end)

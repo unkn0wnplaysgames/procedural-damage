@@ -103,6 +103,7 @@ local function trace(b, line, marks)
 	end
 	local function at(t, side, deep, drop) return { P[1] + d[1] * t + s[1] * side + n[1] * deep, P[2] + d[2] * t + s[2] * side + n[2] * deep, P[3] + d[3] * t + s[3] * side + n[3] * deep - (drop or 0) } end
 	local function run(t0, t1, c, open0, open1)
+		MB.Rest()
 		local L = MB.CutLight(c)
 		local len = t1 - t0
 		local worn = I0.Broken(b, line, t0, t1)
@@ -181,7 +182,7 @@ local function trace(b, line, marks)
 		end
 		return
 	end
-	local t = a
+	local t, count = a, 0
 	while true do
 		local c = t <= z and open(t)
 		if c then
@@ -192,14 +193,17 @@ local function trace(b, line, marks)
 		end
 		if t > z then break end
 		t = t + step
+		count = count + 1
+		if count % 8 == 0 then MB.Rest() end
 	end
 end
 
+local warm = {}
 --[[ Called when a wall got new holes, marks[first] and on. v.inner keeps the lines found so far. Returns true if anything changed. ]]
 function MB.Innards(b, cat, v, marks, first)
 	if not cvInner:GetBool() then return end
 	local I = v.inner
-	if not I then I = { lines = {}, bins = { order = {} } } v.inner = I first = 1 end
+	if not I then I = { lines = {}, bundles = {} } v.inner = I first = 1 end
 	local redo = {}
 	for m = first, #marks do
 		local o = marks[m]
@@ -215,6 +219,12 @@ function MB.Innards(b, cat, v, marks, first)
 					if line == nil then
 						line = I0.Line(b, lay, k, o.x, o.y, o.z) or false
 						I.lines[id] = line
+						if line then -- a dozen neighbours are drawn as one
+							local key = lay.id * 1000 + floor(k / 12) % 1000
+							line.bundle = I.bundles[key] or { lines = {} }
+							I.bundles[key] = line.bundle
+							line.bundle.lines[#line.bundle.lines + 1] = line
+						end
 					end
 					if line then redo[line] = true end
 				end
@@ -235,18 +245,24 @@ function MB.Innards(b, cat, v, marks, first)
 		b.snapped = nil
 	end
 	if not next(redo) then return end
-	for line in pairs(redo) do trace(b, line, marks) MB.Rest() end
-	local bins = { order = {} }
-	for _, line in pairs(I.lines) do
-		if line and line.bins then
-			for _, m in ipairs(line.bins.order) do
+	local again = {}
+	for line in pairs(redo) do line.bins = nil again[line.bundle] = true end
+	for B in pairs(again) do
+		-- the triangles of bars are only remembered where the last shots fell
+		for i = #warm, 1, -1 do if warm[i] == B then table.remove(warm, i) end end
+		warm[#warm + 1] = B
+		if #warm > 24 then for _, line in ipairs(table.remove(warm, 1).lines) do line.bins = nil end end
+		for _, line in ipairs(B.lines) do if not line.bins then trace(b, line, marks) MB.Rest() end end
+		local bins = { order = {} }
+		for _, line in ipairs(B.lines) do
+			for _, m in ipairs(line.bins and line.bins.order or {}) do
 				local T, S = bins[m], line.bins[m]
 				if not T then T = {} bins[m] = T bins.order[#bins.order + 1] = m end
 				local t = #T
 				for i = 1, #S do T[t + i] = S[i] end
 			end
 		end
+		B.bins, B.fresh = bins, true
 	end
-	I.bins, I.fresh = bins, true
 	return true
 end

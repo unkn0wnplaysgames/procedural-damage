@@ -2,6 +2,7 @@
 local CSG = MB.CSG
 local abs, min, max = math.abs, math.min, math.max
 local DIST = 0.03125
+local floor, key, CELL = math.floor, MB.HashKey, MB.CELL
 
 local bmn, bmx, near = { 0, 0, 0 }, { 0, 0, 0 }, {}
 
@@ -12,9 +13,12 @@ function MB.Sweep(sx, sy, sz, ex, ey, ez, hx0, hy0, hz0, hx1, hy1, hz1, list)
 	local ax, ay, az = min(sx, ex) + hx0 - 1, min(sy, ey) + hy0 - 1, min(sz, ez) + hz0 - 1
 	local bx, by, bz = max(sx, ex) + hx1 + 1, max(sy, ey) + hy1 + 1, max(sz, ez) + hz1 + 1
 	if not list then
-		bmn[1], bmn[2], bmn[3], bmx[1], bmx[2], bmx[3] = ax, ay, az, bx, by, bz
 		for i = #near, 1, -1 do near[i] = nil end
-		list = MB.BrushesIn(MB.World, bmn, bmx, near)
+		if abs(dx) + abs(dy) + abs(dz) > 200 then list = MB.BrushesAlong(MB.World, sx, sy, sz, ex, ey, ez, hx0 - 1, hy0 - 1, hz0 - 1, hx1 + 1, hy1 + 1, hz1 + 1, near)
+		else
+			bmn[1], bmn[2], bmn[3], bmx[1], bmx[2], bmx[3] = ax, ay, az, bx, by, bz
+			list = MB.BrushesIn(MB.World, bmn, bmx, near)
+		end
 	end
 	local best, bnx, bny, bnz, inside, bp, bb = 1, 0, 0, 0, false, nil, nil
 	for i = 1, #list do
@@ -73,9 +77,23 @@ end
 function MB.SolidAt(x, y, z, e)
 	local W = MB.World
 	if not W then return end
-	local q = { x, y, z }
-	for _, b in ipairs(MB.BrushesIn(W, q, q)) do
-		for _, p in ipairs(MB.Pieces(b)) do if CSG.Contains(p, x, y, z, e or 0) then return b, p end end
+	e = e or 0
+	local t = W.big
+	for round = 1, 2 do
+		for i = 1, #t do
+			local b = t[i]
+			local lo, hi = b.mn, b.mx
+			if lo[1] <= x and hi[1] >= x and lo[2] <= y and hi[2] >= y and lo[3] <= z and hi[3] >= z then
+				local P = b.pieces or MB.Pieces(b)
+				for j = 1, #P do
+					local p = P[j]
+					local a, c = p.mn, p.mx
+					if x >= a[1] - e and x <= c[1] + e and y >= a[2] - e and y <= c[2] + e and z >= a[3] - e and z <= c[3] + e and CSG.Contains(p, x, y, z, e) then return b, p end
+				end
+			end
+		end
+		t = round == 1 and W.grid[key(floor(x / CELL), floor(y / CELL), floor(z / CELL))]
+		if not t then return end
 	end
 end
 
@@ -150,7 +168,9 @@ function MB.Fix(tr, data)
 end
 MB.MatTypes = { concrete = MAT_CONCRETE, brick = MAT_CONCRETE, plaster = MAT_CONCRETE, tile = MAT_TILE, wood = MAT_WOOD, metal = MAT_METAL, glass = MAT_GLASS, dirt = MAT_DIRT, rock = MAT_CONCRETE, sky = MAT_DEFAULT }
 
+local seen = false
 function util.TraceLine(data)
+	seen = true
 	local tr = real(data) or data and data.output
 	local W = MB.World
 	if not tr or not W or W.goneCount == 0 or not (tr.HitWorld or tr.StartSolid) then return tr end
@@ -161,3 +181,13 @@ function util.TraceLine(data)
 	end
 	return new
 end
+-- Another addon may have put its own in the place of ours, without asking ours any more. Then ours goes round it again.
+local mine = util.TraceLine
+local function back()
+	if util.TraceLine == mine then return end
+	seen = false
+	local theirs = util.TraceLine
+	pcall(theirs, { start = Vector(), endpos = Vector(0, 0, 1) })
+	if not seen then real = theirs util.TraceLine = mine end
+end
+for _, t in ipairs({ 1, 6 }) do timer.Simple(t, back) end

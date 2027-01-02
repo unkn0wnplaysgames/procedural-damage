@@ -9,6 +9,16 @@ local V = Vector
 
 local filter, list = {}, nil
 local hull = {}
+local function onlyMap(e) return e:IsWorld() end
+-- Has anything been taken out right behind the side of the box that touches?
+local function takenBehind(q, lo, hi, n)
+	local a, c = { q.x + lo.x, q.y + lo.y, q.z + lo.z }, { q.x + hi.x, q.y + hi.y, q.z + hi.z }
+	for i, k in ipairs({ n.x, n.y, n.z }) do
+		if k > 0.9 then a[i], c[i] = a[i] - 4, a[i] - 0.1 return MB.GoneInBox(a[1], a[2], a[3], c[1], c[2], c[3]) end
+		if k < -0.9 then a[i], c[i] = c[i] + 0.1, c[i] + 4 return MB.GoneInBox(a[1], a[2], a[3], c[1], c[2], c[3]) end
+	end
+	return MB.GoneInBox(a[1] - 2, a[2] - 2, a[3] - 2, c[1] + 2, c[2] + 2, c[3] + 2)
+end
 local slim = 0 -- how much narrower than usual a player is at the moment: squeezing past ragged edges
 local SLIM = 7
 -- box against map pieces and entities, whichever comes first
@@ -26,6 +36,15 @@ local function trace(ply, a, b, duck)
 	if t.StartSolid then inside = true end
 	if t.Fraction < f and not t.StartSolid then f, nx, ny, nz, ent = t.Fraction, t.HitNormal.x, t.HitNormal.y, t.HitNormal.z, t.Entity
 	elseif f < 1 then ent = game.GetWorld() end
+	-- Floors can be models that are part of the map, or invisible walls for players: we know nothing of those, the engine does.
+	-- What it says counts wherever nothing has been taken out.
+	local w = util.TraceHull({ start = a, endpos = b, mins = lo, maxs = hi, filter = onlyMap, mask = MASK, collisiongroup = COLLISION_GROUP_PLAYER_MOVEMENT })
+	if w.HitWorld and not w.StartSolid and w.Fraction < f then
+		local q = w.HitPos
+		if w.HitTexture == "**studio**" or not takenBehind(q, lo, hi, w.HitNormal) then
+			f, nx, ny, nz, ent = w.Fraction, w.HitNormal.x, w.HitNormal.y, w.HitNormal.z, game.GetWorld()
+		end
+	end
 	hull.frac, hull.pos, hull.n, hull.solid, hull.ent, hull.brush = f, a + (b - a) * f, V(nx, ny, nz), inside, ent, br
 	return hull
 end
@@ -111,6 +130,7 @@ hook.Add("Move", "mb_move", function(ply, mv)
 	end
 	if ply:WaterLevel() >= 2 then return end
 	setIn(ply, true)
+	ply.mbInAt = CurTime()
 
 	-- only the pieces within reach: a wall that was hit often has hundreds
 	local a, c = { pos.x + lo.x - mx - 24, pos.y + lo.y - my - 24, pos.z + lo.z - mz - 30 }, { pos.x + hi.x + mx + 24, pos.y + hi.y + my + 24, pos.z + hi.z + mz + 76 }
@@ -259,3 +279,34 @@ hook.Add("Move", "mb_move", function(ply, mv)
 	list = nil
 	return true
 end)
+
+if CLIENT then return end
+
+--[[ The last resort: nobody falls through a floor that is still there. Near holes the way of every player is looked at a few times a second;
+     if it led down through something solid, they are put back to where they came from. ]]
+local nextLook = 0
+local function look()
+	local now = CurTime()
+	if now < nextLook then return end
+	nextLook = now + 0.1
+	local W = MB.World
+	if not W or not W.goneCount or W.goneCount == 0 then return end
+	for _, p in player.Iterator() do
+		local at = p.mbWasAt
+		if now - (p.mbInAt or -9) > 3 or not p:Alive() or p:GetMoveType() ~= MOVETYPE_WALK or p:InVehicle() then p.mbWasAt = nil continue end
+		local pos = p:GetPos()
+		local mid = pos + V(0, 0, 20)
+		if at and at.z - pos.z > 12 and at:DistToSqr(pos) < 500 * 500 and p:GetVelocity().z < -40 then
+			local tr = util.TraceLine({ start = at + V(0, 0, 20), endpos = mid, filter = p, mask = MASK })
+			if tr.HitWorld and not tr.StartSolid and tr.HitNormal.z > 0.5 then
+				p.mbFell = (p.mbFell or 0) + 1
+				if p.mbFell <= 3 then MB.Slow("a player fell through the floor at " .. math.floor(tr.HitPos.x) .. " " .. math.floor(tr.HitPos.y) .. " " .. math.floor(tr.HitPos.z) .. " (" .. tostring(tr.HitTexture) .. "), put back") end
+				pos = tr.HitPos + V(0, 0, 1)
+				p:SetPos(pos)
+				p:SetLocalVelocity(vector_origin)
+			end
+		end
+		p.mbWasAt = pos
+	end
+end
+timer.Create("mb_falls", 0.05, 0, look)

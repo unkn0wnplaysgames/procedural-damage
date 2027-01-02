@@ -48,7 +48,7 @@ hook.Add("Think", "mb_net", function()
 	local W = MB.World
 	if not W then return end
 	if MB.Building() then
-		MB.BuildStep((#jobs > 8 and 0.009 or #jobs > 4 and 0.0055 or 0.0035) * math.max(MB.Ease(), 0.6))
+		MB.BuildStep((#jobs > 8 and 0.0075 or #jobs > 4 and 0.0045 or 0.003) * math.max(MB.Ease(), 0.6))
 		if MB.Building() then return end
 	end
 	local sync = jobs[1] and jobs[1].sync

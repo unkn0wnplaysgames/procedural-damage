@@ -12,7 +12,7 @@ function MB.IsCar(e)
 	if e.mbCar == nil then
 		local c = e:GetClass()
 		e.mbCar = (e:IsVehicle() and not c:find("pod", 1, true) or e.LVS or e.LFS or e.IsSimfphyscar or e.IsGlideVehicle or e.isWacAircraft or e.IsSWVehicle
-			or c:find("^lvs_") or c:find("^lunasflight") or c:find("simfphys") or c:find("^glide_") or c:find("^wac_") or c:find("^sent_sakarias_car") or c:find("^gtav_")) and true or false
+			or c:find("^lvs_") or c:find("^lunasflight") or c:find("simfphys") or c:find("^glide_") or c:find("^wac_") or c:find("^sent_sakarias_car") or c:find("^gtav_") or c == "acf_baseplate") and true or false
 		if e.mbCar and e:IsVehicle() and IsValid(e:GetParent()) then e.mbCar = false end -- only the seat
 	end
 	return e.mbCar
@@ -49,7 +49,7 @@ function util.Effect(name, data, ...)
 	local b = bangs[name]
 	if b == nil and isstring(name) then
 		local n = name:lower()
-		b = (n:find("explo", 1, true) or n:find("megabomb", 1, true) or n:find("detonat", 1, true)) and not n:find("water", 1, true) and true or false
+		b = (n:find("explo", 1, true) or n:find("megabomb", 1, true) or n:find("detonat", 1, true)) and not n:find("water", 1, true) and not n:find("^ac[ef]_") and true or false
 		bangs[name] = b
 	end
 	if b and data then sign(data:GetOrigin(), 60) end
@@ -135,6 +135,7 @@ function MB.WrapLVS()
 	end
 end
 hook.Add("InitPostEntity", "mb_lvs", MB.WrapLVS)
+timer.Simple(5, MB.WrapLVS)
 if istable(LVS) then MB.WrapLVS() end
 
 ---- Crowbars, axes, hammers and swords of other packs ----

@@ -126,10 +126,11 @@ local function parse(W)
 	end
 	s = lump(6)
 	W.texinfo = {}
+	local none = { id = -1, name = "tools/toolsnodraw", w = 64, h = 64, ref = { 0.5, 0.5, 0.5 } } -- broken maps point at textures that don't exist
 	for i = 0, #s / 72 - 1 do
 		local o, v = i * 72, {}
 		for k = 0, 15 do v[k + 1] = f32(s, o + k * 4) end
-		W.texinfo[i] = { v = v, flags = i32(s, o + 64), tex = W.texdata[i32(s, o + 68)] }
+		W.texinfo[i] = { v = v, flags = i32(s, o + 64), tex = W.texdata[i32(s, o + 68)] or none }
 		if i % 100 == 0 then breathe() end
 	end
 
@@ -421,28 +422,72 @@ function MB.FillEarth(W, mn, mx)
 	return made
 end
 
+-- This is asked thousands of times a second. No functions are made in here: LuaJIT can't compile that.
 local mark = 0
+local function try(t, out, n, ax, ay, az, bx, by, bz)
+	local m = mark
+	for i = 1, #t do
+		local b = t[i]
+		if b.mark ~= m then
+			b.mark = m
+			local p, q = b.mn, b.mx
+			if p[1] <= bx and q[1] >= ax and p[2] <= by and q[2] >= ay and p[3] <= bz and q[3] >= az then n = n + 1 out[n] = b end
+		end
+	end
+	return n
+end
 function MB.BrushesIn(W, mn, mx, out)
 	out = out or {}
 	mark = mark + 1
-	local n = #out
 	local ax, ay, az, bx, by, bz = mn[1], mn[2], mn[3], mx[1], mx[2], mx[3]
-	local function try(t)
-		for i = 1, #t do
-			local b = t[i]
-			if b.mark ~= mark then
-				b.mark = mark
-				local p, q = b.mn, b.mx
-				if p[1] <= bx and q[1] >= ax and p[2] <= by and q[2] >= ay and p[3] <= bz and q[3] >= az then n = n + 1 out[n] = b end
+	local n = try(W.big, out, #out, ax, ay, az, bx, by, bz)
+	local grid = W.grid
+	local x1, y1, z1 = floor(bx / CELL), floor(by / CELL), floor(bz / CELL)
+	for x = floor(ax / CELL), x1 do
+		for y = floor(ay / CELL), y1 do
+			for z = floor(az / CELL), z1 do
+				local t = grid[key(x, y, z)]
+				if t then n = try(t, out, n, ax, ay, az, bx, by, bz) end
 			end
 		end
 	end
-	try(W.big)
+	return out
+end
+
+-- The same for something that moves from s to e (reaching lo and hi to its sides): only what lies along the way, not all of the box round it.
+function MB.BrushesAlong(W, sx, sy, sz, ex, ey, ez, lx, ly, lz, hx, hy, hz, out)
+	out = out or {}
+	mark = mark + 1
+	local ax, ay, az = min(sx, ex) + lx, min(sy, ey) + ly, min(sz, ez) + lz
+	local bx, by, bz = max(sx, ex) + hx, max(sy, ey) + hy, max(sz, ez) + hz
+	local n = try(W.big, out, #out, ax, ay, az, bx, by, bz)
+	local grid = W.grid
+	local dx, dy, dz = ex - sx, ey - sy, ez - sz
 	for x = floor(ax / CELL), floor(bx / CELL) do
-		for y = floor(ay / CELL), floor(by / CELL) do
-			for z = floor(az / CELL), floor(bz / CELL) do
-				local t = W.grid[key(x, y, z)]
-				if t then try(t) end
+		local t0, t1 = 0, 1 -- the part of the way where it touches this layer of cells
+		if dx > 1e-6 or dx < -1e-6 then
+			local p, q = (x * CELL - hx - sx) / dx, ((x + 1) * CELL - lx - sx) / dx
+			if p > q then p, q = q, p end
+			t0, t1 = max(t0, p), min(t1, q)
+		end
+		if t0 <= t1 then
+			local y0, y1 = sy + dy * t0, sy + dy * t1
+			if y0 > y1 then y0, y1 = y1, y0 end
+			for y = floor((y0 + ly) / CELL), floor((y1 + hy) / CELL) do
+				local u0, u1 = t0, t1
+				if dy > 1e-6 or dy < -1e-6 then
+					local p, q = (y * CELL - hy - sy) / dy, ((y + 1) * CELL - ly - sy) / dy
+					if p > q then p, q = q, p end
+					u0, u1 = max(u0, p), min(u1, q)
+				end
+				if u0 <= u1 then
+					local z0, z1 = sz + dz * u0, sz + dz * u1
+					if z0 > z1 then z0, z1 = z1, z0 end
+					for z = floor((z0 + lz) / CELL), floor((z1 + hz) / CELL) do
+						local t = grid[key(x, y, z)]
+						if t then n = try(t, out, n, ax, ay, az, bx, by, bz) end
+					end
+				end
 			end
 		end
 	end
@@ -451,25 +496,38 @@ end
 
 -- Start reading as soon as the game is up.
 function MB.Load()
-	MB.World, MB.Ready, MB.Failed = nil, false, nil
+	MB.World, MB.Ready, MB.Failed, MB.Loading = nil, false, nil, true
 	local W = {}
 	local co = coroutine.create(function() parse(W) end)
-	local t0, used = SysTime(), 0
-	hook.Add(CLIENT and "PreRender" or "Tick", "mb_load", function()
+	local t0, used, last, over = SysTime(), 0, SysTime(), false
+	local function step()
+		if over then return end
 		local t = SysTime()
+		last = t
 		budget = t + (CLIENT and 0.006 or 0.008)
 		local ok, err = coroutine.resume(co)
 		used = used + SysTime() - t
 		if not ok then
+			over = true
 			hook.Remove(CLIENT and "PreRender" or "Tick", "mb_load")
+			timer.Remove("mb_load")
 			MB.Failed = err
 			ErrorNoHalt("[Procedural Damage] couldn't read this map: " .. tostring(err) .. "\n" .. debug.traceback(co) .. "\n")
 		elseif coroutine.status(co) == "dead" then
+			over = true
 			hook.Remove(CLIENT and "PreRender" or "Tick", "mb_load")
+			timer.Remove("mb_load")
 			MB.World = W
 			print(("[Procedural Damage] %s: %d solid pieces ready (%.1f s of work over %.1f s)"):format(game.GetMap(), #W.brushes, used, SysTime() - t0))
 			MB.Start(W)
 		end
-	end)
+	end
+	hook.Add(CLIENT and "PreRender" or "Tick", "mb_load", step)
+	-- Any addon that answers this hook keeps it from everybody after it, and then the map would be "still being read" for ever.
+	timer.Create("mb_load", 0, 0, function() if SysTime() - last > 0.3 then last = last - 1 step() last = last - 1 end end)
 end
 hook.Add("InitPostEntity", "mb_load", MB.Load)
+timer.Create("mb_begin", 3, 0, function()
+	if not MB.Loading and (SERVER or IsValid(LocalPlayer())) then MB.Load() end
+	if MB.Loading then timer.Remove("mb_begin") end
+end)

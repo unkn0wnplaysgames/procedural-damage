@@ -3,10 +3,11 @@
 local min, max, abs, floor, sqrt = math.min, math.max, math.abs, math.floor, math.sqrt
 local Shape = MB.Shape
 local cvCracks = CreateClientConVar("mb_cracks", "1", true, false, "Cracks and flakes around holes", 0, 1)
-local MOST = 150
+local MOST = 190
 local list, queue = {}, {}
 local job, stop = nil, 0
-local SMALL, WIDE = 0.238, 0.36 -- how far from the middle of the texture the edge of a hole lies
+local SMALL, WIDE, SOOT = 0.238, 0.36, 0.2 -- how far from the middle of the texture the edge of a hole lies
+local sooty = { blast = 205, breach = 170, burn = 190 } -- what leaves the wall around it black, and how black
 
 local names = { concrete = 1, rock = 1, brick = 1, tile = 1, plaster = 1, wood = "splinter", metal = "torn" }
 local mats = {}
@@ -20,6 +21,7 @@ local function clear(e)
 	for _, m in ipairs(e.draws or {}) do m:Destroy() end
 	e.draws = nil
 end
+function MB.Sooty(cut) return sooty[cut.kind] and cvCracks:GetBool() end
 function MB.ClearCracks()
 	for _, e in ipairs(list) do clear(e) end
 	list, queue, job = {}, {}, nil
@@ -27,6 +29,7 @@ end
 local function again(e) if not e.queued then e.queued = true queue[#queue + 1] = e end end
 function MB.RedoCracks() for _, e in ipairs(list) do again(e) end end
 
+local dark = setmetatable({}, { __index = function(t, k) t[k] = Color(70, 70, 70, k) return t[k] end })
 local function paint(e)
 	local W, b, f, o = MB.World, e.b, e.f, e.o
 	local n = Vector(f[1], f[2], f[3])
@@ -43,6 +46,12 @@ local function paint(e)
 		local v = memo[key]
 		if v then return v end
 		if SysTime() > stop then coroutine.yield() end
+		if e.soot then
+			local a, c = (x * ux + y * uy + z * uz - cu) / ru * EDGE, (x * vx + y * vy + z * vz - cv) / rv * EDGE
+			v = { pos = Vector(x, y, z), normal = n, u = 0.5 + a * cs - c * sn, v = 0.5 + a * sn + c * cs, color = dark[e.soot] }
+			memo[key] = v
+			return v
+		end
 		local r, g, bl = MB.LightOn(W, f.s, x, y, z)
 		if not r then r, g, bl = MB.LightNear(W, f.s, x, y, z) end
 		if r then r, g, bl = MB.Gamma(r), MB.Gamma(g), MB.Gamma(bl) else local L = MB.CutLight(o.cut).a r, g, bl = L[1], L[2], L[3] end
@@ -54,7 +63,7 @@ local function paint(e)
 	for _, poly in ipairs(MB.FacePolys(b, e.i)) do
 		local p = poly
 		for _, s in ipairs(box) do p = p and Shape.Behind(p, s[1], s[2], s[3], s[4]) end
-		for _, c in ipairs(p and Shape.Grid(p, f[1], f[2], f[3], math.Clamp(e.rr * 0.9, 10, 30)) or {}) do
+		for _, c in ipairs(p and Shape.Grid(p, f[1], f[2], f[3], e.soot and math.Clamp(e.rr, 24, 90) or math.Clamp(e.rr * 0.9, 10, 30)) or {}) do
 			local V = {}
 			for i = 1, #c do V[i] = vert(c[i]) end
 			for i = 2, #V - 1 do local k = #T T[k + 1], T[k + 2], T[k + 3] = V[1], V[i + 1], V[i] end
@@ -114,6 +123,15 @@ function MB.Crack(cut, changed)
 							e.edge = e.tex == "crack3" and WIDE or SMALL
 							e.r = e.rr * 0.5 / e.edge * 1.42
 							e.mn, e.mx = { e.x - e.r, e.y - e.r, e.z - e.r }, { e.x + e.r, e.y + e.r, e.z + e.r }
+							local black = sooty[cut.kind]
+							if black and e.rr > 5 then
+								local s = { b = b, i = i, f = f, o = o, x = e.x, y = e.y, z = e.z, turn = seed / 1000 * 6.283, tint = e.tint, tex = "soot", edge = SOOT, soot = black, alpha = black, rr = e.rr,
+									ux = e.ux, uy = e.uy, uz = e.uz, vx = e.vx, vy = e.vy, vz = e.vz, ru = e.rr, rv = e.rr }
+								s.r = s.rr * 0.5 / SOOT * 1.42
+								s.mn, s.mx = { s.x - s.r, s.y - s.r, s.z - s.r }, { s.x + s.r, s.y + s.r, s.z + s.r }
+								list[#list + 1] = s -- first, so the fresh chips lie on top of it
+								again(s)
+							end
 							list[#list + 1] = e
 							again(e)
 						end

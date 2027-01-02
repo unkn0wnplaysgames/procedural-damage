@@ -465,6 +465,7 @@ end
 hook.Add("OnPhysgunPickup", "mb_leave", grabbed)
 hook.Add("GravGunOnPickedUp", "mb_leave", grabbed)
 local chunks = {}
+MB.Chunks = chunks
 
 --[[ After a repair the map is worked out anew, and with it the list of what fell off. Pieces that are still there keep lying where they
      are; only those whose hole was mended go. Returns the ones that are new. ]]

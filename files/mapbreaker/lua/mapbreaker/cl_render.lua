@@ -129,6 +129,65 @@ local function bin(bins, mat)
 	return t
 end
 
+-- What "outer" is working on. Kept out here so that its parts are not made anew for each of thousands of little pieces.
+local _W, _b, _s, _tri, _tv, _tw, _th, _T1, _T2, _tint, _fall, _nx, _ny, _nz, _n, _bu, _bv, _small, _left
+local smalls, lefts = { 128, 48, 28 }, { 40, 260, 700 }
+local function vert(x, y, z)
+	local W, s, tri, tv, tint = _W, _s, _tri, _tv, _tint
+	local fx, fy, fz, u, v, al = x, y, z, nil, nil, 0
+	if tri then
+		local i, j, k = bary(tri, x, y, z)
+		local A, B, C = tri[1], tri[2], tri[3]
+		fx, fy, fz = A.flat[1] * i + B.flat[1] * j + C.flat[1] * k, A.flat[2] * i + B.flat[2] * j + C.flat[2] * k, A.flat[3] * i + B.flat[3] * j + C.flat[3] * k
+		u, v, al = A.u * i + B.u * j + C.u * k, A.v * i + B.v * j + C.v * k, max(min(A.alpha * i + B.alpha * j + C.alpha * k, 1), 0)
+	end
+	local r, g, bl = MB.LightOn(W, s, x, y, z, u, v)
+	if not r and not tri then
+		r, g, bl = MB.LightNear(W, s, x, y, z)
+		if _b.touched then -- lies open now: its neighbours may be in the dark, it isn't
+			local a, c, d = MB.OpenLight(W, x, y, z, _nx, _ny, _nz)
+			if r then r, g, bl = max(r, a), max(g, c), max(bl, d) elseif a + c + d > 0.01 then r, g, bl = a, c, d end
+		end
+	end
+	if r then r, g, bl = MB.Gamma(r), MB.Gamma(g), MB.Gamma(bl)
+	elseif _fall then r, g, bl = _fall[1], _fall[2], _fall[3]
+	else r, g, bl = 0.45, 0.45, 0.45 end
+	if tint then r, g, bl = r * tint[1], g * tint[2], bl * tint[3] end
+	return { pos = Vector(x, y, z), normal = _n, u = (fx * tv[1] + fy * tv[2] + fz * tv[3] + tv[4]) / _tw - _bu, v = (fx * tv[5] + fy * tv[6] + fz * tv[7] + tv[8]) / _th - _bv,
+		color = col(r, g, bl), r = r, g = g, b = bl, al = al }
+end
+local function over(q) return { pos = q.pos, normal = _n, u = q.u, v = q.v, color = Color(q.color.r, q.color.g, q.color.b, q.al * 255) } end
+local function split(a, c, d, deep)
+	local p, q, o = a.pos, c.pos, d.pos
+	if deep < 14 and _left > 0 and not _tri then
+		local e1, e2, e3 = p:DistToSqr(q), q:DistToSqr(o), o:DistToSqr(p)
+		local m = max(e1, e2, e3)
+		if m > _small then
+			if m == e2 then a, c, d = c, d, a elseif m == e3 then a, c, d = d, a, c end
+			p, q, o = a.pos, c.pos, d.pos
+			local h = vert((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2)
+			local want = m > 400 * 400 or abs(h.r - (a.r + c.r) / 2) + abs(h.g - (a.g + c.g) / 2) > 0.035
+			if not want then
+				local w = vert((p.x + q.x + o.x) / 3, (p.y + q.y + o.y) / 3, (p.z + q.z + o.z) / 3)
+				want = abs(w.r - (a.r + c.r + d.r) / 3) + abs(w.g - (a.g + c.g + d.g) / 3) > 0.035
+			end
+			if want then
+				_left = _left - 1
+				split(a, h, d, deep + 1)
+				split(h, c, d, deep + 1)
+				return
+			end
+		end
+	end
+	local T1, T2 = _T1, _T2
+	local k = #T1
+	T1[k + 1], T1[k + 2], T1[k + 3] = a, d, c -- the engine wants them clockwise
+	if T2 and max(a.al, c.al, d.al) > 0.01 then
+		k = #T2
+		T2[k + 1], T2[k + 2], T2[k + 3] = over(a), over(d), over(c)
+	end
+end
+
 -- A surface the map maker textured.
 local outer
 local Shape = MB.Shape
@@ -146,74 +205,20 @@ function outer(W, b, f, bins)
 		end
 		return
 	end
-	local tv, tw, th = s.ti.v, tex.w, tex.h
-	local T1, T2 = bin(bins, m1), m2 and bin(bins, m2)
-	local tint = m1.tint
-	local fall = b.lit and MB.CutLight(b.lit).a or nil
-	local n = Vector(f[1], f[2], f[3])
-	local tri = s.tri
-	local pts = f.pts
-	local bu = floor((pts[1][1] * tv[1] + pts[1][2] * tv[2] + pts[1][3] * tv[3] + tv[4]) / tw)
-	local bv = floor((pts[1][1] * tv[5] + pts[1][2] * tv[6] + pts[1][3] * tv[7] + tv[8]) / th)
-	local burn = b.hurt and b.burns
-	local function vert(p)
-		local x, y, z = p[1], p[2], p[3]
-		local fx, fy, fz, u, v, al = x, y, z, nil, nil, 0
-		if tri then
-			local i, j, k = bary(tri, x, y, z)
-			local A, B, C = tri[1], tri[2], tri[3]
-			fx, fy, fz = A.flat[1] * i + B.flat[1] * j + C.flat[1] * k, A.flat[2] * i + B.flat[2] * j + C.flat[2] * k, A.flat[3] * i + B.flat[3] * j + C.flat[3] * k
-			u, v, al = A.u * i + B.u * j + C.u * k, A.v * i + B.v * j + C.v * k, max(min(A.alpha * i + B.alpha * j + C.alpha * k, 1), 0)
-		end
-		local r, g, bl = MB.LightOn(W, s, x, y, z, u, v)
-		if not r and not tri then
-			r, g, bl = MB.LightNear(W, s, x, y, z)
-			if b.touched then -- lies open now: its neighbours may be in the dark, it isn't
-				local a, c, d = MB.OpenLight(W, x, y, z, f[1], f[2], f[3])
-				if r then r, g, bl = max(r, a), max(g, c), max(bl, d) elseif a + c + d > 0.01 then r, g, bl = a, c, d end
-			end
-		end
-		if r then r, g, bl = MB.Gamma(r), MB.Gamma(g), MB.Gamma(bl)
-		elseif fall then r, g, bl = fall[1], fall[2], fall[3]
-		else r, g, bl = 0.45, 0.45, 0.45 end
-		if tint then r, g, bl = r * tint[1], g * tint[2], bl * tint[3] end
-		return { pos = Vector(x, y, z), normal = n, u = (fx * tv[1] + fy * tv[2] + fz * tv[3] + tv[4]) / tw - bu, v = (fx * tv[5] + fy * tv[6] + fz * tv[7] + tv[8]) / th - bv,
-			color = col(r, g, bl), r = r, g = g, b = bl, al = al }
-	end
-	local function emit(a, c, d)
-		local k = #T1
-		T1[k + 1], T1[k + 2], T1[k + 3] = a, d, c -- the engine wants them clockwise
-		if T2 and max(a.al, c.al, d.al) > 0.01 then
-			k = #T2
-			for i, q in ipairs({ a, d, c }) do
-				T2[k + i] = { pos = q.pos, normal = n, u = q.u, v = q.v, color = Color(q.color.r, q.color.g, q.color.b, q.al * 255) }
-			end
-		end
-	end
+	_W, _b, _s, _tri = W, b, s, s.tri
+	_tv, _tw, _th = s.ti.v, tex.w, tex.h
+	_T1, _T2 = bin(bins, m1), m2 and bin(bins, m2) or nil
+	_tint = m1.tint
+	_fall = b.lit and MB.CutLight(b.lit).a or nil
+	_nx, _ny, _nz = f[1], f[2], f[3]
+	_n = Vector(f[1], f[2], f[3])
+	local pts, tv = f.pts, _tv
+	_bu = floor((pts[1][1] * tv[1] + pts[1][2] * tv[2] + pts[1][3] * tv[3] + tv[4]) / _tw)
+	_bv = floor((pts[1][1] * tv[5] + pts[1][2] * tv[6] + pts[1][3] * tv[7] + tv[8]) / _th)
 	local Q = cvQ:GetInt()
-	local small, left = ({ 128, 48, 28 })[Q] ^ 2, ({ 40, 260, 700 })[Q]
-	local function split(a, c, d, deep)
-		local e1, e2, e3 = a.pos:DistToSqr(c.pos), c.pos:DistToSqr(d.pos), d.pos:DistToSqr(a.pos)
-		local m = max(e1, e2, e3)
-		if deep < 14 and m > small and left > 0 and not tri then
-			if m == e2 then a, c, d = c, d, a elseif m == e3 then a, c, d = d, a, c end
-			local h = vert({ (a.pos.x + c.pos.x) / 2, (a.pos.y + c.pos.y) / 2, (a.pos.z + c.pos.z) / 2 })
-			local want = m > 400 * 400 or abs(h.r - (a.r + c.r) / 2) + abs(h.g - (a.g + c.g) / 2) > 0.035
-			if not want then
-				local q = vert({ (a.pos.x + c.pos.x + d.pos.x) / 3, (a.pos.y + c.pos.y + d.pos.y) / 3, (a.pos.z + c.pos.z + d.pos.z) / 3 })
-				want = abs(q.r - (a.r + c.r + d.r) / 3) + abs(q.g - (a.g + c.g + d.g) / 3) > 0.035
-			end
-			if want then
-				left = left - 1
-				split(a, h, d, deep + 1)
-				split(h, c, d, deep + 1)
-				return
-			end
-		end
-		emit(a, c, d)
-	end
+	_small, _left = smalls[Q] ^ 2, lefts[Q]
 	local V = {}
-	for i = 1, #pts do V[i] = vert(pts[i]) end
+	for i = 1, #pts do V[i] = vert(pts[i][1], pts[i][2], pts[i][3]) end
 	for i = 2, #V - 1 do split(V[1], V[i], V[i + 1], 0) end
 end
 
@@ -250,10 +255,11 @@ local function rough(b, pts, nx, ny, nz, bins, cat, cut)
 			if own then
 				-- light falls in from the opening; the deeper and the more turned away, the darker
 				local open = -(vx * cut.dx + vy * cut.dy + vz * cut.dz)
-				w = w * (1 - 0.24 * k ^ 0.8) * (0.66 + 0.34 * max(open, 0) + 0.16 * vz)
+				w = w * (1 - 0.38 * k ^ 0.7) * (0.56 + 0.44 * max(open, 0) + 0.2 * vz)
+				if k < 0.18 then w = w * (1.1 - k * 0.55) end -- fresh, clean breaks along the edge
 				w = w * (1 - burnt * (0.55 + 0.45 * k))
 				-- lumps and pits
-				w = w * (1 + 0.2 * MB.Shape.Noise(x * 0.19, y * 0.19, z * 0.19) + 0.16 * MB.Shape.Noise(x * 0.61, y * 0.61, z * 0.61))
+				w = w * (1 + 0.26 * MB.Shape.Noise(x * 0.19, y * 0.19, z * 0.19) + 0.22 * MB.Shape.Noise(x * 0.61, y * 0.61, z * 0.61))
 			else w = w * (0.8 + 0.12 * vz) end
 			local r1, g1, b1 = L.a[1] * (1 - k) + L.b[1] * k, L.a[2] * (1 - k) + L.b[2] * k, L.a[3] * (1 - k) + L.b[3] * k
 			local a, c, d = MB.OpenLight(MB.World, x, y, z, vx, vy, vz)
@@ -277,6 +283,22 @@ local function plain(T, f)
 	local n = Vector(f[1], f[2], f[3])
 	local function v(q) return { pos = Vector(q[1], q[2], q[3]), normal = n, u = 0, v = 0, color = c } end
 	for i = 2, #p - 1 do local k = #T T[k + 1], T[k + 2], T[k + 3] = v(p[1]), v(p[i + 1]), v(p[i]) end
+end
+
+-- What is gone from a surface is only needed as a stencil, but kept for as long as the hole is there: so as bare numbers, nine per triangle.
+local function cutout(T, p)
+	local k, a = #T, p[1]
+	for i = 2, #p - 1 do
+		local c, d = p[i + 1], p[i]
+		T[k + 1], T[k + 2], T[k + 3], T[k + 4], T[k + 5], T[k + 6], T[k + 7], T[k + 8], T[k + 9] = a[1], a[2], a[3], c[1], c[2], c[3], d[1], d[2], d[3]
+		k = k + 9
+	end
+end
+local up = Vector(0, 0, 1)
+local function stencil(T)
+	local out = {}
+	for i = 1, #T / 3 do out[i] = { pos = Vector(T[i * 3 - 2], T[i * 3 - 1], T[i * 3]), normal = up, u = 0, v = 0, color = color_white } end
+	return out
 end
 
 local working, stopAt = false, 0 -- see MB.Rest
@@ -403,7 +425,7 @@ local function dig(W, b, e, all)
 				for _, p in ipairs(chop(Shape.Without({ sq }, o.box, 0, gone), near, o, f[1], f[2], f[3])) do grid[#grid + 1] = p end
 			else grid = Shape.Grid(sq, f[1], f[2], f[3], h) end
 			for _, p in ipairs(Shape.Carve(grid, near, o.box and o or nil, gone, rim)) do bits[#bits + 1] = boxed({ pts = p, face = i }) end
-			if f.s.draw then for _, p in ipairs(gone) do fan(mask, p, f) end end
+			if f.s.draw then for _, p in ipairs(gone) do cutout(mask, p) end end
 			if not b.glass then
 				lips(rim, f[1], f[2], f[3], 1, function(pts, n, k)
 					for _, r in ipairs(Shape.Carve({ pts }, near, k)) do bits[#bits + 1] = boxed({ pts = r, n = n, lit = k.cut }) end
@@ -444,7 +466,7 @@ local function redig(b, e, k)
 			list = Shape.Carve(list, { k }, nil, gone, rim, true)
 			if #gone == 0 then bits[#bits + 1] = it else
 				for _, p in ipairs(list) do bits[#bits + 1] = boxed({ pts = p, face = it.face, n = it.n, lit = it.lit }) end
-				if f and f.s.draw then for _, p in ipairs(gone) do fan(e.mask, p, f) end end
+				if f and f.s.draw then for _, p in ipairs(gone) do cutout(e.mask, p) end end
 				if not b.glass and #list > 0 and not it.n then
 					if f then lips(rim, f[1], f[2], f[3], 1, function(pts, n) bits[#bits + 1] = boxed({ pts = pts, n = n, lit = k.cut }) end)
 					else lips(rim, nil, nil, nil, 0, function(pts, n) bits[#bits + 1] = boxed({ pts = pts, n = n }) end) end
@@ -503,7 +525,7 @@ local function look(W, b)
 			local list, gone = b.disp and { f.pts } or Shape.Grid(f.pts, f[1], f[2], f[3], max(wide / 8, 96)), {}
 			for _, d in ipairs(b.fallen or {}) do rest() list = Shape.Without(list, d, slack(d), gone) end
 			v.rest[i] = list
-			if f.s.draw then for _, p in ipairs(gone) do fan(v.mask, p, f) end end
+			if f.s.draw then for _, p in ipairs(gone) do cutout(v.mask, p) end end
 		end
 		b.looks = v
 	end
@@ -545,16 +567,18 @@ local function look(W, b)
 		end
 	end
 	-- the untouched rest of each face; pieces already worked out are reused
-	local bins, keep = { order = {} }, {}
+	local keep, row, same = {}, {}, v.row ~= nil
 	for i, list in ipairs(v.rest) do
 		for _, p in ipairs(list) do
 			local c = v.kept[p]
 			if not c or not current(b, c) then rest() c = { order = {}, t = b.touched, n = b.open and b.open.n } face(W, b, (b.faces or b.base)[i], p, c, cat) end
 			keep[p] = c
-			merge(bins, c)
+			row[#row + 1] = c
+			if same and v.row[#row] ~= c then same = false end
 		end
 	end
-	v.kept, v.bins = keep, bins
+	v.kept = keep
+	if not same or #row ~= #v.row then v.row = row end -- still the same table: nothing changed
 	return v
 end
 
@@ -604,13 +628,13 @@ local function maskOf(b, e)
 	if MB.Pic.on and not b.disp and not b.glass then return {} end
 	if not e.mask then
 		e.mask = {}
-		MB.Look.Mask(b, e, function(p, f) fan(e.mask, p, f) end)
+		MB.Look.Mask(b, e, function(p) cutout(e.mask, p) end)
 	end
 	return e.mask
 end
 
 local function part(bins, mask)
-	return { draws = drawsOf(bins, {}), mask = #mask > 0 and toMesh(mask, white) or {} }
+	return { draws = drawsOf(bins, {}), mask = #mask > 0 and toMesh(stencil(mask), white) or {} }
 end
 
 -- One list of everything there is to draw of a unit.
@@ -650,6 +674,72 @@ local function skyParts(W, f)
 	return open, buried
 end
 
+-- What a solid nobody touched looks like.
+local function flatOf(W, b, cat)
+	local flat = b.flat
+	if flat and current(b, flat) and flat.lit == b.lit then return flat end
+	flat = { order = {}, t = b.touched, lit = b.lit, n = b.open and b.open.n }
+	for _, f in ipairs(b.faces or b.base) do
+		if not (f.s.sky or (b.sky and not f.s.draw)) then rest() face(W, b, f, f.pts, flat, cat) end
+	end
+	b.flat = flat
+	return flat
+end
+
+--[[ A patch of terrain is hundreds of little solids. Together they are quick to draw, but a shot into the grass changes only a few of them:
+     so they are kept in tiles, and only the tiles something happened in are made again. ]]
+local function tilesOf(u)
+	if u.tiles and u.tiled == #u.list then return u.tiles end
+	local wide = max(256, (u.mx[1] - u.mn[1]) / 4, (u.mx[2] - u.mn[2]) / 4)
+	local at, tiles = {}, {}
+	for _, b in ipairs(u.list) do
+		local k = floor(((b.mn[1] + b.mx[1]) / 2 - u.mn[1]) / wide) * 64 + floor(((b.mn[2] + b.mx[2]) / 2 - u.mn[2]) / wide)
+		local t = at[k]
+		if not t then t = { list = {} } at[k] = t tiles[#tiles + 1] = t end
+		t.list[#t.list + 1] = b
+	end
+	u.tiles, u.tiled = tiles, #u.list
+	return tiles
+end
+--[[ What a tile is made of: its ground, and its holes a dozen at a time, in the order they were made. Each is { key, row, fresh, holes = true }:
+     if the row is still the same and nothing in it is fresh, it looks the same as before. ]]
+local holeNo = 0
+local function tileParts(W, t)
+	local row, n, holes = {}, 0, {}
+	for _, b in ipairs(t.list) do
+		if b.marks or b.fallen then
+			local v = look(W, b)
+			row[n + 1], row[n + 2] = v.row, v.mask
+			n = n + 2
+			for _, e in ipairs(v.holes) do
+				if not e.no then holeNo = holeNo + 1 e.no = holeNo end
+				e.b = b
+				holes[#holes + 1] = e
+			end
+		else
+			n = n + 1
+			row[n] = flatOf(W, b, MB.Cat(W, b))
+		end
+	end
+	local out = { { key = t, row = row } }
+	table.sort(holes, function(a, b) return a.no < b.no end)
+	t.dozens = t.dozens or {}
+	for i = 1, #holes, 12 do
+		local k = (i + 11) / 12
+		local key = t.dozens[k] or {}
+		t.dozens[k] = key
+		local p = { key = key, row = {}, holes = true }
+		for h = i, min(i + 11, #holes) do p.row[#p.row + 1] = holes[h] if holes[h].fresh then p.fresh = true end end
+		out[#out + 1] = p
+	end
+	return out
+end
+local function stale(p, old)
+	if p.fresh or not old or not old.row or #old.row ~= #p.row then return true end
+	for i = 1, #p.row do if p.row[i] ~= old.row[i] then return true end end
+	return false
+end
+
 --[[ Makes the new meshes of a unit and returns a function that puts them in place of the old ones, so the change can be seen
      all at once however long it took. Nothing that is drawn at the moment is touched before that. ]]
 local function make(W, u)
@@ -658,34 +748,61 @@ local function make(W, u)
 	local function throw(p) trash[#trash + 1] = p.draws trash[#trash + 1] = p.mask end
 	local base, bmask, sky = { order = {} }, {}, {}
 	local glass, hurt = false, false
-	local live = {}
-	for _, b in ipairs(u.list) do
+	local live, rows = {}, nil
+	local ground = u.list[1].disp
+	if ground then
+		for _, b in ipairs(u.list) do if b.touched then hurt = true break end end
+		for _, t in ipairs(tilesOf(u)) do
+			for _, p in ipairs(tileParts(W, t)) do
+				local key = p.key
+				live[key] = true
+				if stale(p, parts[key]) then
+					local bins, mask = { order = {} }, {}
+					if p.holes then
+						for _, e in ipairs(p.row) do
+							local b = e.b
+							merge(bins, e.ready or paint(W, b, e, MB.Cat(W, b)))
+							e.ready = nil
+							local m = maskOf(b, e)
+							for i = 1, #m do mask[#mask + 1] = m[i] end
+							e.fresh, e.at = false, SysTime()
+							rest()
+						end
+					else
+						for _, q in ipairs(p.row) do
+							if q.order then merge(bins, q)
+							elseif type(q[1]) == "number" then for i = 1, #q do mask[#mask + 1] = q[i] end
+							else for i = 1, #q do merge(bins, q[i]) end end
+						end
+					end
+					if parts[key] then throw(parts[key]) end
+					parts[key] = part(bins, mask)
+					parts[key].row = p.row
+				end
+			end
+		end
+	end
+	for _, b in ipairs(ground and {} or u.list) do
 		local cat = MB.Cat(W, b)
 		if b.touched then hurt = true end
 		if b.glass then glass = true end
 		if b.marks or b.fallen then
 			local v = look(W, b)
-			merge(base, v.bins)
-			rest()
-			for i = 1, #v.mask do bmask[#bmask + 1] = v.mask[i] end
-			for _, e in ipairs(v.holes) do
-				if b.disp then -- terrain is many little solids: keep them together
-					merge(base, e.ready or paint(W, b, e, cat))
-					e.ready = nil
-					local mask = maskOf(b, e)
-					for i = 1, #mask do bmask[#bmask + 1] = mask[i] end
+			rows = #u.list == 1 and v.row
+			if not (rows and parts.base and parts.base.row == rows) then
+				for i = 1, #v.row do merge(base, v.row[i]) end
+				rest()
+				for i = 1, #v.mask do bmask[#bmask + 1] = v.mask[i] end
+			end
+			for _, B in pairs(v.inner and v.inner.bundles or {}) do
+				live[B] = true
+				if B.fresh or not parts[B] then
+					if parts[B] then throw(parts[B]) end
+					parts[B] = part(B.bins, {})
+					B.fresh, B.bins = false, nil
 				end
 			end
-			local I = v.inner
-			if I then
-				live[I] = true
-				if I.fresh or not parts[I] then
-					if parts[I] then throw(parts[I]) end
-					parts[I] = part(I.bins, {})
-					I.fresh = false
-				end
-			end
-			if not b.disp then
+			do
 				for _, e in ipairs(v.holes) do
 					local g = e.group
 					if g and e.fresh and g.list then -- one of a merged group changed: every one on its own again
@@ -716,8 +833,12 @@ local function make(W, u)
 			end
 		end
 	end
-	for k, p in pairs(parts) do if k == "base" or not live[k] then throw(p) parts[k] = nil end end
-	parts.base = part(base, bmask)
+	live.base = rows and parts.base and parts.base.row == rows
+	for k, p in pairs(parts) do if not live[k] then throw(p) parts[k] = nil end end
+	if not parts.base then
+		parts.base = part(base, bmask)
+		parts.base.row = rows
+	end
 	local dome = #sky > 0 and toMesh(sky, white) or nil
 	return function()
 		for i = 1, #trash do drop(trash[i]) end
@@ -732,6 +853,20 @@ local function build(W, u) make(W, u)() end
 
 -- The slow half of build, in portions: everything it is going to need is worked out and kept.
 local function prepare(W, u, start)
+	if u.list[1].disp then
+		for _, t in ipairs(tilesOf(u)) do
+			for _, p in ipairs(tileParts(W, t)) do
+				if p.holes and stale(p, u.parts and u.parts[p.key]) then
+					for _, e in ipairs(p.row) do
+						local cat = MB.Cat(W, e.b)
+						if start then begin(W, e.b, e, cat) rest() else e.ready = paint(W, e.b, e, cat) end
+					end
+				end
+			end
+			rest()
+		end
+		return
+	end
 	for _, b in ipairs(u.list) do
 		local cat = MB.Cat(W, b)
 		if b.marks or b.fallen then
@@ -744,18 +879,12 @@ local function prepare(W, u, start)
 				end
 			end
 			for _, e in ipairs(v.holes) do
-				if b.disp or not e.group and (e.fresh or not (u.parts and u.parts[e])) then
+				if not e.group and (e.fresh or not (u.parts and u.parts[e])) then
 					if start then begin(W, b, e, cat) rest() else e.ready = paint(W, b, e, cat) end
 				end
 			end
 			rest()
-		elseif not start and (not b.flat or not current(b, b.flat) or b.flat.lit ~= b.lit) then
-			local flat = { order = {}, t = b.touched, lit = b.lit, n = b.open and b.open.n }
-			for _, f in ipairs(b.faces or b.base) do
-				if not (f.s.sky or (b.sky and not f.s.draw)) then rest() face(W, b, f, f.pts, flat, cat) end
-			end
-			b.flat = flat
-		end
+		elseif not start then flatOf(W, b, cat) end
 	end
 end
 
@@ -970,7 +1099,7 @@ end
 function MB.BuildStep(budget)
 	if not job then return end
 	jobAge = jobAge + 1
-	working, stopAt = true, SysTime() + min(budget * (1 + jobAge / 60), max(budget, 0.0055))
+	working, stopAt = true, SysTime() + min(budget * (1 + jobAge / 60), max(budget, 0.0045))
 	local ok, err = coroutine.resume(job)
 	working = false
 	if not ok then ErrorNoHalt("[Procedural Damage] " .. tostring(err) .. "\n") end

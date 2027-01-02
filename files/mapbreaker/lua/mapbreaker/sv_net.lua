@@ -98,8 +98,8 @@ end)
 function MB.Status()
 	local on = {}
 	for _, n in ipairs({ "mb_enabled", "mb_bullets", "mb_impacts", "mb_tools", "mb_explosions", "mb_collapse", "mb_stress", "mb_fire", "mb_props" }) do on[#on + 1] = n:sub(4) .. " " .. GetConVar(n):GetString() end
-	return ("version %s, map %s: %s, %d holes, %s; DLL: %s"):format(MB.Version, game.GetMap(), MB.Failed and "can't be read (" .. tostring(MB.Failed) .. ")" or MB.Ready and "ready" or "still being read",
-		MB.Cuts and #MB.Cuts or 0, table.concat(on, ", "), tostring(MB.DllWhy))
+	return ("version %s, map %s: %s, %d holes, %s%s%s; DLL: %s"):format(MB.Version, game.GetMap(), MB.Failed and "can't be read (" .. tostring(MB.Failed) .. ")" or MB.Ready and "ready" or "still being read",
+		MB.Cuts and #MB.Cuts or 0, table.concat(on, ", "), MB.HasACF and "; ACF found" or "", (MB.Blocked or 0) > 0 and "; another addon blocks " .. MB.Blocked .. " of our hooks (helped)" or "", tostring(MB.DllWhy))
 end
 concommand.Add("mb_status_server", function(ply)
 	local s = "[Procedural Damage] Server: " .. MB.Status()
